@@ -62,7 +62,7 @@ export default function ReceivePage({ initialLink, onManageIdentity }) {
           <div className="icon-input">
             <LinkSimpleIcon size={20} aria-hidden="true" />
             <input id="incoming" type="text" value={input} spellCheck={false} autoComplete="off"
-              disabled={busy} maxLength={16384} placeholder="Paste your CryptoVault link" aria-describedby="link-hint"
+              disabled={busy} maxLength={16384} placeholder="Paste your Linkloom link" aria-describedby="link-hint"
               onChange={e => {
                 setInput(e.target.value);
                 setPassword("");
