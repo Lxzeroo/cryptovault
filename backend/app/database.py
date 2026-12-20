@@ -2,7 +2,7 @@
 import os
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, Column, DateTime, String, Text, create_engine, delete
+from sqlalchemy import Boolean, Column, DateTime, Integer, LargeBinary, String, Text, create_engine, delete, select
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 engine = create_engine(
@@ -47,10 +47,34 @@ class Share(Base):
     expires_at = Column(DateTime, nullable=False, index=True)
 
 
+class LargeTransfer(Base):
+    __tablename__ = "large_transfers"
+
+    id = Column(String, primary_key=True)
+    size = Column(Integer, nullable=False)
+    received = Column(Integer, nullable=False, default=0)
+    upload_deadline = Column(DateTime, nullable=False)
+
+
+class SharePart(Base):
+    __tablename__ = "share_parts"
+
+    share_id = Column(String, primary_key=True)
+    offset = Column(Integer, primary_key=True)
+    data = Column(LargeBinary, nullable=False)
+
+
 def prune():
     with SessionLocal.begin() as db:
         now = utcnow()
-        db.execute(delete(Share).where(Share.expires_at <= now))
+        interrupted = select(LargeTransfer.id).where(
+            LargeTransfer.received < LargeTransfer.size,
+            LargeTransfer.upload_deadline <= now,
+        )
+        db.execute(delete(Share).where((Share.expires_at <= now) | Share.id.in_(interrupted)))
+        active = select(Share.id)
+        db.execute(delete(SharePart).where(SharePart.share_id.not_in(active)))
+        db.execute(delete(LargeTransfer).where(LargeTransfer.id.not_in(active)))
         db.execute(delete(VaultFile).where(
             (VaultFile.expires_at <= now) | VaultFile.downloaded.is_(True)
         ))

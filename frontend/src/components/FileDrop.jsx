@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { FileIcon, UploadSimpleIcon, XIcon } from "@phosphor-icons/react";
+import { FILE_LIMIT_LABEL } from "../crypto/share";
 
 export default function FileDrop({ file, onFile, disabled }) {
   const inputRef = useRef(null);
@@ -27,8 +28,8 @@ export default function FileDrop({ file, onFile, disabled }) {
         <span className="file-details">
           <strong>{file.name}</strong>
           <small>{new Intl.NumberFormat(undefined, {
-            style: "unit", unit: file.size >= 1024 * 1024 ? "megabyte" : "kilobyte", maximumFractionDigits: 1
-          }).format(file.size / (file.size >= 1024 * 1024 ? 1024 * 1024 : 1024))}</small>
+            style: "unit", unit: file.size >= 1_000_000 ? "megabyte" : "kilobyte", maximumFractionDigits: 1
+          }).format(file.size / (file.size >= 1_000_000 ? 1_000_000 : 1000))}</small>
         </span>
         <button type="button" className="icon-button" aria-label="Remove file" disabled={disabled} onClick={() => onFile(null)}>
           <XIcon size={20} />
@@ -37,7 +38,7 @@ export default function FileDrop({ file, onFile, disabled }) {
         <span className="file-icon"><UploadSimpleIcon size={23} aria-hidden="true" /></span>
         <button type="button" className="drop-trigger" disabled={disabled} onClick={() => inputRef.current?.click()}>
           <strong>Choose a file</strong><span> or drag it here</span>
-          <small>One file, up to 10 MiB</small>
+          <small>One file, up to {FILE_LIMIT_LABEL}</small>
         </button>
       </>}
     </div>

@@ -70,7 +70,7 @@ export default function App() {
         </div>
 
         <aside className="privacy-card" aria-label="How your files are protected">
-          <img src="/sealed-envelope.webp" alt="" width="940" height="940" fetchPriority="high" />
+          <img src="/archive-case.webp" alt="" width="940" height="940" fetchPriority="high" />
           <div className="privacy-caption">
             <span className="privacy-icon"><LockKeyIcon size={23} aria-hidden="true" /></span>
             <div>

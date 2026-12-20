@@ -13,7 +13,7 @@ export async function generateAesKey() {
 }
 
 /** Encrypt a File/Blob's bytes with AES-256-GCM. Returns base64 ciphertext + IV. */
-export async function encryptFile(file, aesKey) {
+export async function encryptFile(file, aesKey, { binary = false } = {}) {
   const iv = crypto.getRandomValues(new Uint8Array(12)); // 96-bit nonce, GCM standard
   const fileBuffer = await file.arrayBuffer();
 
@@ -24,14 +24,14 @@ export async function encryptFile(file, aesKey) {
   );
 
   return {
-    ciphertext: bufferToBase64(ciphertext),
+    ciphertext: binary ? ciphertext : bufferToBase64(ciphertext),
     iv: bufferToBase64(iv),
   };
 }
 
 /** Decrypt base64 ciphertext back into raw bytes. Throws if the auth tag doesn't match. */
-export async function decryptFile(ciphertextB64, ivB64, aesKey) {
-  const ciphertext = base64ToBuffer(ciphertextB64);
+export async function decryptFile(encrypted, ivB64, aesKey) {
+  const ciphertext = typeof encrypted === "string" ? base64ToBuffer(encrypted) : encrypted;
   const iv = base64ToBuffer(ivB64);
 
   // AES-GCM verifies the authentication tag automatically here — tampering
