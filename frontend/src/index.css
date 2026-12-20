@@ -311,7 +311,7 @@ details[open] > summary > .details-caret { transform: rotate(180deg); }
 .page-footer { border-top: 1px solid var(--line); padding-block: 1.15rem; display: flex; gap: .8rem; align-items: center; justify-content: space-between; color: var(--muted); font-size: .82rem; }
 .page-footer .wordmark { width: min(100%, 8rem); }
 .footer-brand { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .65rem; min-width: 0; }
-.footer-brand span { font-weight: 750; }
+.footer-brand a { font-weight: 750; }
 .save-file { justify-self: start; text-decoration: none; }
 .page-footer a { text-underline-offset: .2em; }
 
