@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeftIcon, ArrowRightIcon, DownloadSimpleIcon, LinkSimpleIcon, UploadSimpleIcon } from "@phosphor-icons/react";
 import { FILE_LIMIT_LABEL } from "../crypto/share";
+import Wordmark from "./Wordmark";
 
 const GUIDE_KEY = "cryptovault_quick_guide_v1";
 const steps = [
@@ -53,7 +54,10 @@ export default function QuickGuide({ onDismiss }) {
     <dialog ref={dialogRef} className="guide-dialog" aria-labelledby="guide-title" aria-describedby="guide-description"
       onCancel={event => { event.preventDefault(); onDismiss(); }}>
       <header className="guide-header">
-        <span>Quick guide <span aria-label={`Step ${index + 1} of ${steps.length}`}>{index + 1} / {steps.length}</span></span>
+        <div className="guide-brand">
+          <Wordmark />
+          <p className="guide-step">Quick guide · Step {index + 1} of {steps.length}</p>
+        </div>
         <button type="button" className="text-button" onClick={onDismiss}>Skip tutorial</button>
       </header>
       <div className="guide-content">

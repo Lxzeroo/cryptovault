@@ -3,6 +3,7 @@ import { ArrowDownIcon, ArrowUpIcon, BookOpenIcon, LockKeyIcon } from "@phosphor
 import SendPage from "./pages/SendPage";
 import ReceivePage from "./pages/ReceivePage";
 import QuickGuide, { hasSeenGuide, rememberGuide } from "./components/QuickGuide";
+import Wordmark from "./components/Wordmark";
 
 const initialLink = window.location.hash.startsWith("#cv2=") || new URLSearchParams(window.location.search).has("share")
   ? window.location.href : "";
@@ -40,10 +41,7 @@ export default function App() {
       <a className="skip-content" href="#workspace">Skip to file sharing</a>
       <header className="topbar">
         <div className="topbar-inner">
-          <picture className="wordmark">
-            <source media="(prefers-color-scheme: dark)" srcSet="/cryptovault-logo-dark.webp" />
-            <img src="/cryptovault-logo.webp" alt="CryptoVault" width="560" height="118" />
-          </picture>
+          <Wordmark />
           <nav className="nav-tabs" aria-label="File sharing">
             <button type="button" aria-current={!receiving ? "page" : undefined} onClick={() => setTab("send")}>
               <ArrowUpIcon size={17} aria-hidden="true" /> Send
@@ -73,7 +71,7 @@ export default function App() {
         </div>
 
         <aside className="privacy-card" aria-label="How your files are protected">
-          <img src="/archive-case.webp" alt="" width="940" height="940" fetchPriority="high" />
+          <img src="/locked-folders.webp" alt="" width="1200" height="800" fetchPriority="high" />
           <div className="privacy-caption">
             <span className="privacy-icon"><LockKeyIcon size={23} aria-hidden="true" /></span>
             <div>
