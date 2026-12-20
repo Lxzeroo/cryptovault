@@ -141,15 +141,34 @@ svg { flex-shrink: 0; vertical-align: middle; }
 .privacy-card {
   border-radius: 1.4rem;
   overflow: hidden;
-  background: #172638;
+  background: #19242e;
   color: #fcf8ee;
   box-shadow: 0 16px 46px rgb(20 35 55 / 15%);
 }
 .privacy-card img { display: block; width: 100%; height: auto; aspect-ratio: 1.14; object-fit: cover; object-position: center; }
-.privacy-caption { display: flex; align-items: flex-start; gap: .95rem; padding: 1.25rem 1.5rem 1.45rem; }
-.privacy-icon { display: grid; place-items: center; width: 2.65rem; height: 2.65rem; flex-shrink: 0; border-radius: .75rem; background: #2a3a4e; color: #f3c9b4; }
-.privacy-caption h2 { font-size: 1.01rem; letter-spacing: -.015em; }
-.privacy-caption p { margin-top: .18rem; color: #d7dce4; font-size: .875rem; text-wrap: pretty; }
+.privacy-caption {
+  padding: clamp(1.15rem, 2.8vw, 1.65rem);
+  border-top: 1px solid #98715c;
+}
+.privacy-caption h2 {
+  max-width: 26ch;
+  font-size: clamp(1.23rem, 2.2vw, 1.55rem);
+  font-weight: 800;
+  letter-spacing: -.035em;
+  line-height: 1.2;
+  text-wrap: pretty;
+}
+.privacy-details { margin: .85rem 0 0; }
+.privacy-details > div {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: .75rem;
+  padding-block: .6rem;
+  border-top: 1px solid #41505c;
+}
+.privacy-details > div:last-child { padding-bottom: 0; }
+.privacy-details dt { color: #f1c7ad; font-weight: 800; font-size: .82rem; }
+.privacy-details dd { margin: 0; color: #d6dce3; font-size: .86rem; text-wrap: pretty; }
 
 .work-card, .utility {
   border: 1px solid var(--line);
@@ -368,6 +387,7 @@ details[open] > summary > .details-caret { transform: rotate(180deg); }
   .mode-option svg { display: inline; }
 }
 @media (max-width: 25rem) {
+  .privacy-details > div { grid-template-columns: 1fr; gap: .18rem; }
   .mode-option svg { display: none; }
   .work-card { padding: 1rem; }
   .guide-header, .guide-content, .guide-footer { padding-inline: 1.05rem; }
