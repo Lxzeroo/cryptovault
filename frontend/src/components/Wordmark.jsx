@@ -1,8 +1,8 @@
 export default function Wordmark() {
   return (
-    <picture className="wordmark">
-      <source media="(prefers-color-scheme: dark)" srcSet="/cryptovault-logo-dark.webp" />
-      <img src="/cryptovault-logo.webp" alt="CryptoVault" width="560" height="118" />
-    </picture>
+    <span className="wordmark">
+      <img src="/linkloom-icon.png" alt="" width="64" height="64" />
+      <span>Linkloom</span>
+    </span>
   );
 }

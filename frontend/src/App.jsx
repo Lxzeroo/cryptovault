@@ -48,7 +48,7 @@ export default function App() {
       <a className="skip-content" href="#workspace">Skip to file sharing</a>
       <header className="topbar">
         <div className="topbar-inner">
-          <a className="home-link" href="/" aria-label="CryptoVault home" onClick={goHome}>
+          <a className="home-link" href="/" aria-label="Linkloom home" onClick={goHome}>
             <Wordmark />
           </a>
           <nav className="nav-tabs" aria-label="File sharing">
@@ -69,7 +69,7 @@ export default function App() {
         <div className="work-column">
           <div className="page-intro">
             <h1>{receiving ? "Open a shared file." : "Share a file privately."}</h1>
-            <p>{receiving ? "Use the complete CryptoVault link from your sender to decrypt and download the file." :
+            <p>{receiving ? "Use the complete Linkloom link from your sender to decrypt and download the file." :
               "Choose a file and who can open it, then share the link."}</p>
           </div>
           <div hidden={receiving}><SendPage identityRequest={identityRequest} /></div>
@@ -90,7 +90,7 @@ export default function App() {
               </div>
               <div>
                 <dt>On the server</dt>
-                <dd>CryptoVault stores an encrypted copy for sharing and never receives the key needed to open it.</dd>
+                <dd>Linkloom stores an encrypted copy for sharing and never receives the key needed to open it.</dd>
               </div>
             </dl>
           </div>
