@@ -89,7 +89,8 @@ svg { flex-shrink: 0; vertical-align: middle; }
   align-items: center;
   gap: 1rem;
 }
-.wordmark { display: block; width: min(100%, clamp(9rem, 49vw, 11.75rem)); }
+.home-link { display: block; width: min(100%, clamp(9rem, 49vw, 11.75rem)); border-radius: .45rem; }
+.wordmark { display: block; }
 .wordmark img { display: block; width: 100%; height: auto; }
 .nav-tabs {
   display: flex;
@@ -307,7 +308,8 @@ details[open] > summary > .details-caret { transform: rotate(180deg); }
 .utility summary { justify-content: space-between; padding: .15rem .95rem; }
 .utility-body { padding: .1rem 1rem 1rem; }
 .utility-body > * + * { margin-top: .8rem; }
-.page-footer { border-top: 1px solid var(--line); padding-block: 1.15rem; display: flex; gap: .8rem; justify-content: space-between; color: var(--muted); font-size: .82rem; }
+.page-footer { border-top: 1px solid var(--line); padding-block: 1.15rem; display: flex; gap: .8rem; align-items: center; justify-content: space-between; color: var(--muted); font-size: .82rem; }
+.page-footer .wordmark { width: min(100%, 8rem); }
 .page-footer a { text-underline-offset: .2em; }
 
 .guide-dialog {
