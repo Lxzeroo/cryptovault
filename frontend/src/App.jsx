@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowDownIcon, ArrowUpIcon, BookOpenIcon, LockKeyIcon } from "@phosphor-icons/react";
+import { ArrowDownIcon, ArrowUpIcon, BookOpenIcon } from "@phosphor-icons/react";
 import SendPage from "./pages/SendPage";
 import ReceivePage from "./pages/ReceivePage";
 import QuickGuide, { hasSeenGuide, rememberGuide } from "./components/QuickGuide";
@@ -79,14 +79,20 @@ export default function App() {
           }} /></div>
         </div>
 
-        <aside className="privacy-card" aria-label="How your files are protected">
+        <aside className="privacy-card" aria-labelledby="privacy-heading">
           <img src="/locked-folders.webp" alt="" width="1200" height="800" fetchPriority="high" />
           <div className="privacy-caption">
-            <span className="privacy-icon"><LockKeyIcon size={23} aria-hidden="true" /></span>
-            <div>
-              <h2>Encrypted in your browser</h2>
-              <p>Your file and its name are encrypted before upload. CryptoVault never receives the key needed to open it.</p>
-            </div>
+            <h2 id="privacy-heading">Encrypted before it leaves your device</h2>
+            <dl className="privacy-details">
+              <div>
+                <dt>On your device</dt>
+                <dd>Your browser encrypts and decrypts files. Readable files and filenames stay on your device.</dd>
+              </div>
+              <div>
+                <dt>On the server</dt>
+                <dd>CryptoVault stores an encrypted copy for sharing and never receives the key needed to open it.</dd>
+              </div>
+            </dl>
           </div>
         </aside>
       </main>
