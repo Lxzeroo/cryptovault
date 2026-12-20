@@ -332,7 +332,9 @@ details[open] > summary > .details-caret { transform: rotate(180deg); }
   font-size: .85rem;
 }
 .guide-header { border-bottom: 1px solid var(--line); font-weight: 800; }
-.guide-header span span { color: var(--muted); margin-inline-start: .45rem; font-variant-numeric: tabular-nums; font-weight: 650; }
+.guide-brand { display: grid; gap: .25rem; min-width: 0; }
+.guide-brand .wordmark { width: min(100%, 9rem); }
+.guide-step { color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; font-weight: 650; }
 .guide-header button { min-height: 2.75rem; }
 .guide-content { padding: 1.5rem 1.4rem .7rem; }
 .guide-icon { width: 3.25rem; height: 3.25rem; display: grid; place-items: center; border-radius: .8rem; background: var(--accent-wash); color: var(--accent-text); margin-bottom: 1.05rem; }
