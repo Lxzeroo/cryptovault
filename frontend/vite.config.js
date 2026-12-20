@@ -16,12 +16,13 @@ export default defineConfig(({ mode }) => {
           tag: "meta", injectTo: "head-prepend",
           attrs: {
             "http-equiv": "Content-Security-Policy",
-            content: "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; " +
+            content: "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; " +
               "base-uri 'none'; form-action 'none'; connect-src " + api.origin,
           },
         }];
       },
     }],
+    build: { assetsInlineLimit: 0 },
     server: { port: 5173 },
   };
 });

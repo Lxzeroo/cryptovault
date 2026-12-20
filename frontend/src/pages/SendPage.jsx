@@ -1,11 +1,24 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import {
+  ArrowRightIcon, ArrowSquareOutIcon, CaretDownIcon, CheckCircleIcon, CopyIcon,
+  KeyIcon, LinkSimpleIcon, LockKeyIcon, SlidersHorizontalIcon,
+} from "@phosphor-icons/react";
 import FileDrop from "../components/FileDrop";
 import Identity from "../components/Identity";
 import SealBadge from "../components/SealBadge";
 import { seal, buildShareUrl, MAX_FILE } from "../crypto/share";
 import { uploadEncryptedFile, revokeShare } from "../api";
 
-export default function SendPage() {
+const modes = [
+  { id: "link", label: "Anyone with the link", Icon: LinkSimpleIcon },
+  { id: "protected", label: "Link + passphrase", Icon: LockKeyIcon },
+  { id: "recipient", label: "Specific recipient", Icon: KeyIcon },
+];
+const expiryChoices = [
+  [1, "1 hour"], [6, "6 hours"], [24, "24 hours"], [72, "3 days"], [168, "7 days"],
+];
+
+export default function SendPage({ identityRequest }) {
   const [mode, setMode] = useState("link");
   const [recipient, setRecipient] = useState("");
   const [phrase, setPhrase] = useState("");
@@ -15,58 +28,66 @@ export default function SendPage() {
   const [result, setResult] = useState(null);
   const [code, setCode] = useState("");
   const [status, setStatus] = useState(null);
+  const [senderStatus, setSenderStatus] = useState(null);
   const [busy, setBusy] = useState(false);
-  const ready = file && file.size <= MAX_FILE &&
+  const resultHeading = useRef(null);
+
+  const tooBig = file && file.size > MAX_FILE;
+  const ready = file && !tooBig &&
     (mode !== "protected" || phrase.trim().length >= 14) &&
     (mode !== "recipient" || recipient.trim());
 
-  async function upload() {
-    if (!ready) return;
+  useEffect(() => { if (result) resultHeading.current?.focus(); }, [result]);
+
+  async function upload(event) {
+    event.preventDefault();
+    if (!ready || busy) return;
     setBusy(true);
-    setStatus({ type: "info", message: "Encrypting file and metadata locally…" });
+    setStatus({ type: "info", message: "Encrypting your file in this browser…" });
     try {
       const { payload, link, hash } = await seal(file, {
         burn, hours, recipient: mode === "recipient" ? recipient.trim() : "",
         passphrase: mode === "protected" ? phrase : "",
       });
-      setStatus({ type: "info", message: "Uploading encrypted file…" });
+      setStatus({ type: "info", message: "Uploading your encrypted file…" });
       const res = await uploadEncryptedFile(payload);
       setResult({ url: buildShareUrl(res.share_id, link), hash,
         expires: new Date(res.expires_at).toLocaleString() });
       setCode(res.share_id + "." + res.revoke_token);
+      setSenderStatus(null);
       setPhrase("");
       setStatus(null);
     } catch (err) {
-      setStatus({ type: "error", message: err.name === "DataError" ? "Check the recipient public key." : err.message });
+      setStatus({ type: "error", message: err.name === "DataError" ? "Check the recipient’s public key." : err.message });
     } finally {
       setBusy(false);
     }
   }
 
-  async function copy(text, message) {
+  async function copy(value, message, updateStatus) {
     try {
-      await navigator.clipboard.writeText(text);
-      setStatus({ type: "success", message });
+      await navigator.clipboard.writeText(value);
+      updateStatus({ type: "success", message });
     } catch {
-      setStatus({ type: "error", message: "Clipboard unavailable. Select and copy the text manually." });
+      updateStatus({ type: "error", message: "Couldn’t copy automatically. Select and copy the text manually." });
     }
   }
 
   async function revoke() {
     const input = code.trim();
     if (!/^[\w-]{32}\.[0-9a-f]{64}$/.test(input)) {
-      setStatus({ type: "error", message: "Enter a valid sender revocation code." });
+      setSenderStatus({ type: "error", message: "Paste the full sender revocation code." });
       return;
     }
-    if (!window.confirm("Permanently delete this share from the vault?")) return;
+    if (!window.confirm("Revoke this share? People who downloaded the file can still keep their copies.")) return;
     setBusy(true);
     try {
       const [id, token] = input.split(".");
       await revokeShare(id, token);
-      setCode(""); setResult(null);
-      setStatus({ type: "success", message: "Share revoked. Recipients keep existing downloads." });
+      setCode(""); setResult(null); setStatus(null);
+      setSenderStatus({ type: "success", message: "Share revoked. The link can’t be used to download the file again." });
     } catch (err) {
-      setStatus({ type: "error", message: err.message });
+      setSenderStatus({ type: "error", message: err.message });
     } finally {
       setBusy(false);
     }
@@ -74,77 +95,119 @@ export default function SendPage() {
 
   return (
     <>
-      <div className="panel">
-        <h2>{result ? "share_ready" : "seal_file.sh"}</h2>
-        {result ? <>
-          <div className="field">
-            <label htmlFor="outgoing">private share link · expires {result.expires}</label>
-            <div className="share-link">
-              <input id="outgoing" type="text" readOnly value={result.url} onFocus={e => e.target.select()} />
-              <button className="ghost" onClick={() => copy(result.url, "Share link copied.")}>Copy link</button>
-              <a href={result.url} target="_blank" rel="noopener noreferrer">Open</a>
+      <section className="work-card" aria-label={result ? "Your share link" : "Create a share link"}>
+        {result ? <div className="result">
+          <div className="result-heading">
+            <CheckCircleIcon size={29} weight="fill" aria-hidden="true" />
+            <div>
+              <h2 ref={resultHeading} tabIndex={-1}>Your link is ready</h2>
+              <p>Expires {result.expires}</p>
             </div>
           </div>
-          <div className="status info">
-            {mode === "protected" ? "Send the passphrase separately." : mode === "link"
-              ? "Anyone with the full link can open this file." : "Only the matching recipient identity can open this file."}
-            {burn && " The app requests deletion after successful verification."}
-          </div>
-          <SealBadge state="sealed" fingerprint={result.hash} />
-          <button className="primary" disabled={busy} onClick={() => {
-            setResult(null); setFile(null); setCode(""); setStatus(null);
-          }}>Send another file</button>
-        </> : <fieldset disabled={busy}>
           <div className="field">
-            <FileDrop file={file} onFile={value => { if (!busy) { setFile(value); setStatus(null); } }} />
-            {file?.size > MAX_FILE && <div className="status error">Choose a file up to 10 MiB.</div>}
+            <label htmlFor="outgoing">Share link</label>
+            <div className="share-link">
+              <input id="outgoing" className="secret-text" type="text" readOnly value={result.url} onFocus={e => e.target.select()} />
+              <button type="button" className="primary" onClick={() => copy(result.url, "Share link copied.", setStatus)}>
+                <CopyIcon size={18} aria-hidden="true" /> Copy link
+              </button>
+            </div>
+            <span className="field-hint">
+              {mode === "protected" ? "Send the passphrase separately." : mode === "link"
+                ? "Anyone with the full link can open your file." : "The recipient will need the identity that matches their public key."}
+              {burn && " The share is deleted after the first verified download."}
+            </span>
           </div>
-          <div className="field">
-            <label htmlFor="mode">who can open this file?</label>
-            <select id="mode" value={mode} onChange={e => { setMode(e.target.value); setPhrase(""); }}>
-              <option value="link">Anyone with the complete link</option>
-              <option value="protected">Link + passphrase</option>
-              <option value="recipient">Specific recipient with a public key</option>
-            </select>
+          <div className="result-actions">
+            <a className="text-button" href={result.url} target="_blank" rel="noopener noreferrer">
+              Open link <ArrowSquareOutIcon size={16} aria-hidden="true" />
+            </a>
+            <button type="button" className="secondary" disabled={busy} onClick={() => {
+              setResult(null); setFile(null); setStatus(null);
+            }}>Send another file</button>
           </div>
-          {mode === "recipient" && <div className="field">
-            <label htmlFor="recipient">recipient public key · verify it directly with the recipient first</label>
-            <textarea id="recipient" rows={3} maxLength={2048} value={recipient} onChange={e => setRecipient(e.target.value)} />
-          </div>}
-          {mode === "protected" && <div className="field">
-            <label htmlFor="secret">share passphrase · 14+ characters · send separately</label>
-            <input id="secret" type="password" autoComplete="new-password" value={phrase} onChange={e => setPhrase(e.target.value)} />
-          </div>}
-          <div className="field">
-            <label htmlFor="expiry">expire after</label>
-            <select id="expiry" value={hours} onChange={e => setHours(Number(e.target.value))}>
-              <option value="1">1 hour</option><option value="6">6 hours</option>
-              <option value="24">24 hours</option><option value="72">3 days</option><option value="168">7 days</option>
-            </select>
+          <SealBadge fingerprint={result.hash} />
+        </div> : <form onSubmit={upload}>
+          <fieldset disabled={busy} className="send-form">
+            <FileDrop file={file} disabled={busy} onFile={value => { setFile(value); setStatus(null); }} />
+            {tooBig && <p className="notice error" role="alert">That file is over 10 MiB. Remove it and choose a smaller file.</p>}
+
+            <fieldset className="mode-field">
+              <legend>Who can open it?</legend>
+              <div className="mode-options">
+                {modes.map(({ id, label, Icon }) => (
+                  <label key={id} className="mode-option">
+                    <input type="radio" name="share-mode" value={id} checked={mode === id}
+                      onChange={() => { setMode(id); setPhrase(""); }} />
+                    <span><Icon size={18} aria-hidden="true" /> {label}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            {mode === "recipient" && <div className="field">
+              <label htmlFor="recipient">Recipient public key</label>
+              <textarea id="recipient" rows={3} maxLength={2048} value={recipient}
+                aria-describedby="recipient-hint" onChange={e => setRecipient(e.target.value)} />
+              <p id="recipient-hint" className="field-hint">Ask the recipient to share their public key with you directly.</p>
+            </div>}
+            {mode === "protected" && <div className="field">
+              <label htmlFor="secret">Share passphrase</label>
+              <input id="secret" type="password" autoComplete="new-password" aria-describedby="secret-hint"
+                value={phrase} onChange={e => setPhrase(e.target.value)} />
+              <p id="secret-hint" className="field-hint">Use at least 14 characters and send the passphrase separately from the link.</p>
+            </div>}
+
+            <details className="share-settings">
+              <summary><SlidersHorizontalIcon size={19} aria-hidden="true" /> <span>Sharing options</span>
+                <small>{expiryChoices.find(([value]) => value === hours)[1]}{burn && " · one-time download"}</small>
+                <CaretDownIcon className="details-caret" size={16} aria-hidden="true" />
+              </summary>
+              <div className="settings-fields">
+                <div className="field">
+                  <label htmlFor="expiry">Link expires after</label>
+                  <select id="expiry" value={hours} onChange={e => setHours(Number(e.target.value))}>
+                    {expiryChoices.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </select>
+                </div>
+                <label className="checkbox-row">
+                  <input type="checkbox" id="burn" checked={burn} onChange={e => setBurn(e.target.checked)} />
+                  <span>Delete the share after the first verified download
+                    <small>Recipients can keep a copy they already downloaded.</small>
+                  </span>
+                </label>
+              </div>
+            </details>
+
+            <button className="primary action-button" type="submit" disabled={!ready || busy}>
+              {busy ? "Creating link…" : "Create share link"} <ArrowRightIcon size={19} aria-hidden="true" />
+            </button>
+          </fieldset>
+        </form>}
+        {status && <p role="status" className={"notice " + status.type}>{status.message}</p>}
+      </section>
+
+      <div className="tools">
+        <details className="utility" open={result || senderStatus ? true : undefined}>
+          <summary>Revoke a share <CaretDownIcon className="details-caret" size={16} aria-hidden="true" /></summary>
+          <div className="utility-body">
+            <div className="field">
+              <label htmlFor="code">Sender revocation code</label>
+              <input id="code" className="secret-text" type="text" autoComplete="off" spellCheck={false} value={code}
+                aria-describedby="code-hint" disabled={busy} readOnly={Boolean(result)}
+                onChange={e => setCode(e.target.value)} onFocus={e => e.target.select()} />
+              <p id="code-hint" className="field-hint">Keep this code private. Save it separately if you want to revoke the link later.</p>
+            </div>
+            <div className="actions">
+              {code && <button type="button" className="secondary" onClick={() => copy(code, "Sender code copied.", setSenderStatus)}>
+                <CopyIcon size={17} aria-hidden="true" /> Copy code
+              </button>}
+              <button type="button" className="text-button danger" disabled={busy || !code.trim()} onClick={revoke}>Revoke share</button>
+            </div>
+            {senderStatus && <p role="status" className={"notice " + senderStatus.type}>{senderStatus.message}</p>}
           </div>
-          <div className="checkbox-row">
-            <input type="checkbox" id="burn" checked={burn} onChange={e => setBurn(e.target.checked)} />
-            <label htmlFor="burn">delete after first verified open · recipients can keep copies</label>
-          </div>
-          <button className="primary" onClick={upload} disabled={busy || !ready}>
-            {busy ? "SEALING…" : "SEAL & UPLOAD"}
-          </button>
-        </fieldset>}
-        {status && <div role="status" className={"status " + status.type}>{status.message}</div>}
+        </details>
+        <Identity openRequest={identityRequest} />
       </div>
-      <details className="panel" open={Boolean(result)}>
-        <summary>Sender controls / revoke a share</summary>
-        <div className="field">
-          <label htmlFor="code">private revocation code · save separately before leaving · never send to the recipient</label>
-          <input id="code" type="text" autoComplete="off" spellCheck={false} value={code}
-            readOnly={Boolean(result)} onChange={e => setCode(e.target.value)} onFocus={e => e.target.select()} />
-          <div className="actions">
-            {result && <button className="ghost" onClick={() => copy(code, "Sender code copied. Keep it private.")}>Copy code</button>}
-            <button className="ghost danger" disabled={busy || !code.trim()} onClick={revoke}>Revoke share</button>
-          </div>
-        </div>
-      </details>
-      <Identity />
     </>
   );
 }

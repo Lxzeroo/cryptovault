@@ -1,10 +1,11 @@
 import { useState } from "react";
+import { DownloadSimpleIcon, InfoIcon, LinkSimpleIcon } from "@phosphor-icons/react";
 import SealBadge from "../components/SealBadge";
 import { localPrivateKey, identityInfo } from "../crypto/keyStore";
 import { parseShareUrl, unseal } from "../crypto/share";
 import { fetchEncryptedFile, confirmDownload } from "../api";
 
-export default function ReceivePage({ initialLink }) {
+export default function ReceivePage({ initialLink, onManageIdentity }) {
   const [input, setInput] = useState(initialLink);
   const [password, setPassword] = useState("");
   const [status, setStatus] = useState(null);
@@ -14,7 +15,9 @@ export default function ReceivePage({ initialLink }) {
   const addressed = link && !link.key && !link.box;
   const needsPassword = link?.box || (addressed && identityInfo().protected);
 
-  async function download() {
+  async function download(event) {
+    event.preventDefault();
+    if (busy) return;
     setBusy(true);
     try {
       const parsed = parseShareUrl(input);
@@ -44,26 +47,33 @@ export default function ReceivePage({ initialLink }) {
   }
 
   return (
-    <div className="panel">
-      <h2>unseal_file.sh</h2>
-      <p className="panel-sub">Only open files from senders you trust. A verified hash checks the file contents, not the sender.</p>
-      <div className="field">
-        <label htmlFor="incoming">share link</label>
-        <input id="incoming" type="text" value={input} spellCheck={false} autoComplete="off"
-          disabled={busy} maxLength={16384} placeholder="paste the complete link, including the # fragment"
-          onChange={e => { setInput(e.target.value); setPassword(""); setStatus(null); }} />
-      </div>
-      {addressed && <div className="status info">This link needs the matching recipient identity. Manage identities on the Send tab.</div>}
-      {needsPassword && <div className="field">
-        <label htmlFor="unlock">{addressed ? "identity passphrase" : "share passphrase"}</label>
-        <input id="unlock" type="password" autoComplete="off" value={password}
-          disabled={busy} onChange={e => setPassword(e.target.value)} />
-      </div>}
-      <button className="primary" onClick={download} disabled={busy || !input.trim() || (Boolean(needsPassword) && !password)}>
-        {busy ? "UNSEALING..." : "UNSEAL & DOWNLOAD"}
-      </button>
-      {status && <div role="status" className={"status " + status.type}>{status.message}</div>}
-      {status?.hash && <SealBadge state="verified" fingerprint={status.hash} />}
-    </div>
+    <section className="work-card receive-card" aria-label="Decrypt a file">
+      <form onSubmit={download}>
+        <div className="field">
+          <label htmlFor="incoming">Share link</label>
+          <div className="icon-input">
+            <LinkSimpleIcon size={20} aria-hidden="true" />
+            <input id="incoming" type="text" value={input} spellCheck={false} autoComplete="off"
+              disabled={busy} maxLength={16384} placeholder="Paste your CryptoVault link" aria-describedby="link-hint"
+              onChange={e => { setInput(e.target.value); setPassword(""); setStatus(null); }} />
+          </div>
+          <p id="link-hint" className="field-hint">Include everything after the # in the link.</p>
+        </div>
+        {addressed && <p className="notice info">This file needs the matching recipient identity.
+          {" "}<button type="button" className="text-button" onClick={onManageIdentity}>Manage identity</button>
+        </p>}
+        {needsPassword && <div className="field">
+          <label htmlFor="unlock">{addressed ? "Identity passphrase" : "Share passphrase"}</label>
+          <input id="unlock" type="password" autoComplete="off" value={password}
+            disabled={busy} onChange={e => setPassword(e.target.value)} />
+        </div>}
+        <button className="primary action-button" type="submit" disabled={busy || !input.trim() || (Boolean(needsPassword) && !password)}>
+          {busy ? "Opening file…" : "Decrypt and download"} <DownloadSimpleIcon size={19} aria-hidden="true" />
+        </button>
+        {status && <p role="status" className={"notice " + status.type}>{status.message}</p>}
+        {status?.hash && <SealBadge fingerprint={status.hash} />}
+      </form>
+      <p className="safety-note"><InfoIcon size={19} aria-hidden="true" /> Only download files you were expecting from someone you trust.</p>
+    </section>
   );
 }
