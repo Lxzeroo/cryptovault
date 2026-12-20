@@ -5,6 +5,7 @@ import {
 } from "@phosphor-icons/react";
 import FileDrop from "../components/FileDrop";
 import Identity from "../components/Identity";
+import PassphraseInput from "../components/PassphraseInput";
 import SealBadge from "../components/SealBadge";
 import { seal, buildShareUrl, FILE_LIMIT_LABEL, MAX_FILE } from "../crypto/share";
 import { uploadEncryptedFile, revokeShare } from "../api";
@@ -22,6 +23,7 @@ export default function SendPage({ identityRequest }) {
   const [mode, setMode] = useState("link");
   const [recipient, setRecipient] = useState("");
   const [phrase, setPhrase] = useState("");
+  const [showPhrase, setShowPhrase] = useState(false);
   const [file, setFile] = useState(null);
   const [burn, setBurn] = useState(false);
   const [hours, setHours] = useState(24);
@@ -42,6 +44,7 @@ export default function SendPage({ identityRequest }) {
   async function upload(event) {
     event.preventDefault();
     if (!ready || busy) return;
+    setShowPhrase(false);
     setBusy(true);
     setStatus({ type: "info", message: "Encrypting your file in this browser…" });
     try {
@@ -152,7 +155,7 @@ export default function SendPage({ identityRequest }) {
                 {modes.map(({ id, label, Icon }) => (
                   <label key={id} className="mode-option">
                     <input type="radio" name="share-mode" value={id} checked={mode === id}
-                      onChange={() => { setMode(id); setPhrase(""); }} />
+                      onChange={() => { setMode(id); setPhrase(""); setShowPhrase(false); }} />
                     <span><Icon size={18} aria-hidden="true" /> {label}</span>
                   </label>
                 ))}
@@ -166,7 +169,8 @@ export default function SendPage({ identityRequest }) {
             </div>}
             {mode === "protected" && <div className="field">
               <label htmlFor="secret">Share passphrase</label>
-              <input id="secret" type="password" autoComplete="new-password" aria-describedby="secret-hint"
+              <PassphraseInput id="secret" autoComplete="new-password" aria-describedby="secret-hint"
+                visible={showPhrase} onVisibilityChange={setShowPhrase}
                 value={phrase} onChange={e => setPhrase(e.target.value)} />
               <p id="secret-hint" className="field-hint">Generate one or enter at least 14 characters. Send the passphrase separately from the link.</p>
               <div className="actions">

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { DownloadSimpleIcon, InfoIcon, LinkSimpleIcon } from "@phosphor-icons/react";
 import SealBadge from "../components/SealBadge";
+import PassphraseInput from "../components/PassphraseInput";
 import { localPrivateKey, identityInfo } from "../crypto/keyStore";
 import { parseShareUrl, unseal } from "../crypto/share";
 import { fetchEncryptedFile, confirmDownload } from "../api";
@@ -8,6 +9,7 @@ import { fetchEncryptedFile, confirmDownload } from "../api";
 export default function ReceivePage({ initialLink, onManageIdentity }) {
   const [input, setInput] = useState(initialLink);
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [status, setStatus] = useState(null);
   const [busy, setBusy] = useState(false);
   let link;
@@ -18,6 +20,7 @@ export default function ReceivePage({ initialLink, onManageIdentity }) {
   async function download(event) {
     event.preventDefault();
     if (busy) return;
+    setShowPassword(false);
     setBusy(true);
     try {
       const parsed = parseShareUrl(input);
@@ -55,7 +58,7 @@ export default function ReceivePage({ initialLink, onManageIdentity }) {
             <LinkSimpleIcon size={20} aria-hidden="true" />
             <input id="incoming" type="text" value={input} spellCheck={false} autoComplete="off"
               disabled={busy} maxLength={16384} placeholder="Paste your CryptoVault link" aria-describedby="link-hint"
-              onChange={e => { setInput(e.target.value); setPassword(""); setStatus(null); }} />
+              onChange={e => { setInput(e.target.value); setPassword(""); setShowPassword(false); setStatus(null); }} />
           </div>
           <p id="link-hint" className="field-hint">Include everything after the # in the link.</p>
         </div>
@@ -64,7 +67,8 @@ export default function ReceivePage({ initialLink, onManageIdentity }) {
         </p>}
         {needsPassword && <div className="field">
           <label htmlFor="unlock">{addressed ? "Identity passphrase" : "Share passphrase"}</label>
-          <input id="unlock" type="password" autoComplete="off" value={password}
+          <PassphraseInput id="unlock" autoComplete="off" value={password}
+            visible={showPassword} onVisibilityChange={setShowPassword}
             disabled={busy} onChange={e => setPassword(e.target.value)} />
         </div>}
         <button className="primary action-button" type="submit" disabled={busy || !input.trim() || (Boolean(needsPassword) && !password)}>
