@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowDownIcon, ArrowUpIcon, BookOpenIcon, LockKeyIcon, VaultIcon } from "@phosphor-icons/react";
+import { ArrowDownIcon, ArrowUpIcon, BookOpenIcon, LockKeyIcon } from "@phosphor-icons/react";
 import SendPage from "./pages/SendPage";
 import ReceivePage from "./pages/ReceivePage";
 import QuickGuide, { hasSeenGuide, rememberGuide } from "./components/QuickGuide";
@@ -40,7 +40,10 @@ export default function App() {
       <a className="skip-content" href="#workspace">Skip to file sharing</a>
       <header className="topbar">
         <div className="topbar-inner">
-          <span className="wordmark"><span className="brand-mark"><VaultIcon size={23} weight="bold" /></span>CryptoVault</span>
+          <picture className="wordmark">
+            <source media="(prefers-color-scheme: dark)" srcSet="/cryptovault-logo-dark.webp" />
+            <img src="/cryptovault-logo.webp" alt="CryptoVault" width="560" height="118" />
+          </picture>
           <nav className="nav-tabs" aria-label="File sharing">
             <button type="button" aria-current={!receiving ? "page" : undefined} onClick={() => setTab("send")}>
               <ArrowUpIcon size={17} aria-hidden="true" /> Send
