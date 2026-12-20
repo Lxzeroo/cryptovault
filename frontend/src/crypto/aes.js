@@ -1,7 +1,7 @@
 // AES-256-GCM: confidentiality + built-in integrity (authenticated encryption).
 // This is the algorithm that actually protects the file contents. A fresh
 // random key + IV is generated per file, so no key is ever reused.
-import { bufferToBase64, base64ToBuffer } from "./encoding";
+import { bufferToBase64, base64ToBuffer } from "./encoding.js";
 
 /** Generate a new random AES-256 key for a single file. */
 export async function generateAesKey() {
@@ -26,7 +26,6 @@ export async function encryptFile(file, aesKey) {
   return {
     ciphertext: bufferToBase64(ciphertext),
     iv: bufferToBase64(iv),
-    plaintextBuffer: fileBuffer, // returned so the caller can hash it before it goes out of scope
   };
 }
 
@@ -58,7 +57,6 @@ export async function importAesKeyRaw(rawKeyBuffer) {
     "raw",
     rawKeyBuffer,
     { name: "AES-GCM" },
-    true,
-    ["encrypt", "decrypt"]
+    false, ["decrypt"]
   );
 }

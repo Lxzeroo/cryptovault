@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import SendPage from "./pages/SendPage";
 import ReceivePage from "./pages/ReceivePage";
 
@@ -11,7 +11,7 @@ const PIPELINE = [
   {
     index: "2",
     algo: "RSA-OAEP",
-    desc: "wraps the one-time AES key with the receiver's public key.",
+    desc: "wraps a fresh AES key for every file.",
   },
   {
     index: "3",
@@ -21,13 +21,30 @@ const PIPELINE = [
   {
     index: "4",
     algo: "TRANSFER",
-    desc: "only ciphertext, wrapped key, and hash reach the server.",
+    desc: "keeps filenames and fingerprints inside the encrypted file.",
   },
 ];
 
+const initialLink = window.location.hash.startsWith("#cv2=") || new URLSearchParams(window.location.search).has("share")
+  ? window.location.href : "";
+if (initialLink) window.history.replaceState(null, "", window.location.pathname);
+
 export default function App() {
-  const params = new URLSearchParams(window.location.search);
-  const [tab, setTab] = useState(params.get("share") ? "receive" : "send");
+
+  const [tab, setTab] = useState(initialLink ? "receive" : "send");
+  const [incoming, setIncoming] = useState({ link: initialLink, index: 0 });
+
+  useEffect(() => {
+    function onLink() {
+      if (!window.location.hash.startsWith("#cv2=")) return;
+      const link = window.location.href;
+      window.history.replaceState(null, "", window.location.pathname);
+      setIncoming(previous => ({ link, index: previous.index + 1 }));
+      setTab("receive");
+    }
+    window.addEventListener("hashchange", onLink);
+    return () => window.removeEventListener("hashchange", onLink);
+  }, []);
 
   return (
     <div className="app-shell">
@@ -53,7 +70,7 @@ export default function App() {
           <h1>
             Sealed client-side.
             <br />
-            Opened by no one else.
+            Shared on your terms.
             <span className="cursor" aria-hidden="true" />
           </h1>
           <p>
@@ -75,7 +92,8 @@ export default function App() {
           </div>
         </section>
 
-        {tab === "send" ? <SendPage /> : <ReceivePage />}
+        <div hidden={tab !== "send"}><SendPage /></div>
+        {tab === "receive" && <ReceivePage key={incoming.index} initialLink={incoming.link} />}
       </main>
 
       <footer>
