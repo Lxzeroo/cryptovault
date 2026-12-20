@@ -36,12 +36,21 @@ export default function App() {
     requestAnimationFrame(() => guideButton.current?.focus());
   }
 
+  function goHome(event) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    setTab("send");
+    window.scrollTo(0, 0);
+  }
+
   return (
     <div className="app-shell">
       <a className="skip-content" href="#workspace">Skip to file sharing</a>
       <header className="topbar">
         <div className="topbar-inner">
-          <Wordmark />
+          <a className="home-link" href="/" aria-label="CryptoVault home" onClick={goHome}>
+            <Wordmark />
+          </a>
           <nav className="nav-tabs" aria-label="File sharing">
             <button type="button" aria-current={!receiving ? "page" : undefined} onClick={() => setTab("send")}>
               <ArrowUpIcon size={17} aria-hidden="true" /> Send
@@ -83,7 +92,7 @@ export default function App() {
       </main>
 
       <footer className="page-footer">
-        <span>CryptoVault</span>
+        <Wordmark />
         <a href="https://github.com/Lxzeroo/cryptovault" target="_blank" rel="noopener noreferrer">Source on GitHub</a>
       </footer>
       {guideOpen && <QuickGuide onDismiss={finishGuide} />}
