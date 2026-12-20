@@ -7,7 +7,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 
 from app import database, main
-from app.database import SessionLocal, Share, VaultFile, utcnow
+from app.database import LargeTransfer, SessionLocal, Share, SharePart, VaultFile, utcnow
+from app.schemas import MAX_LARGE_CIPHERTEXT
 
 
 @pytest.fixture
@@ -125,3 +126,57 @@ def test_stream_size_and_limits(client, monkeypatch):
     for _ in range(6):
         assert client.post("/api/upload", content=b"x").status_code == 415
     assert client.post("/api/upload", json=payload()).status_code == 429
+
+
+def start_large(client, size, **metadata):
+    values = payload(**metadata)
+    values.pop("ciphertext")
+    return client.post("/api/upload/large", json={**values, "size": size})
+
+
+def test_large_share_is_readable_only_after_the_final_part(client, monkeypatch):
+    monkeypatch.setattr(main, "PART_SIZE", 16)
+    result = start_large(client, 23, burn_hash=main.digest(BURN))
+    assert result.status_code == 200
+    share = result.json()
+    share_id = share["share_id"]
+    path = "/api/file/" + share_id
+    content = path + "/content"
+    sender = {"Content-Type": "application/octet-stream", **auth(share["revoke_token"])}
+    reader = auth(READ)
+    assert client.put(content + "?offset=0", headers={**sender, **reader}, content=b"a" * 16).status_code == 404
+    assert client.put(content + "?offset=16", headers=sender, content=b"b" * 7).status_code == 409
+    assert client.put(content + "?offset=0", headers=sender, content=b"a" * 17).status_code == 413
+    assert client.put(content + "?offset=0", headers=sender, content=b"a" * 15).status_code == 422
+    assert client.put(content + "?offset=0", headers=sender, content=b"a" * 16).status_code == 204
+    assert client.get(path, headers=reader).status_code == 404
+    assert client.get(content, headers=reader).status_code == 404
+    assert client.put(content + "?offset=16", headers=sender, content=b"b" * 7).status_code == 204
+    assert client.get(path, headers=reader).json()["binary"] is True
+    assert client.get(content, headers=auth(share["revoke_token"])).status_code == 404
+    response = client.get(content, headers=reader)
+    assert response.headers["content-length"] == "23"
+    assert response.content == b"a" * 16 + b"b" * 7
+    assert client.post(path + "/confirm", headers=auth(BURN)).status_code == 204
+    assert client.get(content, headers=reader).status_code == 404
+    with SessionLocal() as db:
+        assert db.get(LargeTransfer, share_id) is None
+        assert db.get(SharePart, (share_id, 0)) is None
+
+
+def test_interrupted_large_upload_releases_capacity(client, monkeypatch):
+    monkeypatch.setattr(main, "MAX_LARGE_STORAGE", MAX_LARGE_CIPHERTEXT)
+    assert start_large(client, MAX_LARGE_CIPHERTEXT + 1).status_code == 422
+    result = start_large(client, MAX_LARGE_CIPHERTEXT)
+    assert result.status_code == 200
+    share_id = result.json()["share_id"]
+    assert start_large(client, 23).status_code == 503
+    with SessionLocal.begin() as db:
+        db.get(LargeTransfer, share_id).upload_deadline = utcnow() - timedelta(seconds=1)
+        db.add(SharePart(share_id=share_id, offset=0, data=b"partial"))
+    database.prune()
+    with SessionLocal() as db:
+        assert db.get(Share, share_id) is None
+        assert db.get(LargeTransfer, share_id) is None
+        assert db.get(SharePart, (share_id, 0)) is None
+    assert start_large(client, 23).status_code == 200

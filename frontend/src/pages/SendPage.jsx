@@ -6,7 +6,7 @@ import {
 import FileDrop from "../components/FileDrop";
 import Identity from "../components/Identity";
 import SealBadge from "../components/SealBadge";
-import { seal, buildShareUrl, MAX_FILE } from "../crypto/share";
+import { seal, buildShareUrl, FILE_LIMIT_LABEL, MAX_FILE } from "../crypto/share";
 import { uploadEncryptedFile, revokeShare } from "../api";
 
 const modes = [
@@ -50,9 +50,12 @@ export default function SendPage({ identityRequest }) {
         passphrase: mode === "protected" ? phrase : "",
       });
       setStatus({ type: "info", message: "Uploading your encrypted file…" });
-      const res = await uploadEncryptedFile(payload);
+      const res = await uploadEncryptedFile(payload, percent => {
+        setStatus({ type: "info", message: "Uploading your encrypted file… " + percent + "%" });
+      });
       setResult({ url: buildShareUrl(res.share_id, link), hash,
-        expires: new Date(res.expires_at).toLocaleString() });
+        expires: new Date(res.expires_at).toLocaleString(),
+        passphrase: mode === "protected" ? phrase : "" });
       setCode(res.share_id + "." + res.revoke_token);
       setSenderStatus(null);
       setPhrase("");
@@ -71,6 +74,13 @@ export default function SendPage({ identityRequest }) {
     } catch {
       updateStatus({ type: "error", message: "Couldn’t copy automatically. Select and copy the text manually." });
     }
+  }
+
+  function generatePassphrase() {
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789-_~+!=@";
+    const random = crypto.getRandomValues(new Uint8Array(18));
+    setPhrase(Array.from(random, value => alphabet[value & 63]).join(""));
+    setStatus(null);
   }
 
   async function revoke() {
@@ -122,6 +132,10 @@ export default function SendPage({ identityRequest }) {
             <a className="text-button" href={result.url} target="_blank" rel="noopener noreferrer">
               Open link <ArrowSquareOutIcon size={16} aria-hidden="true" />
             </a>
+            {result.passphrase && <button type="button" className="secondary"
+              onClick={() => copy(result.passphrase, "Passphrase copied. Send it separately.", setStatus)}>
+              <CopyIcon size={17} aria-hidden="true" /> Copy passphrase
+            </button>}
             <button type="button" className="secondary" disabled={busy} onClick={() => {
               setResult(null); setFile(null); setStatus(null);
             }}>Send another file</button>
@@ -130,7 +144,7 @@ export default function SendPage({ identityRequest }) {
         </div> : <form onSubmit={upload}>
           <fieldset disabled={busy} className="send-form">
             <FileDrop file={file} disabled={busy} onFile={value => { setFile(value); setStatus(null); }} />
-            {tooBig && <p className="notice error" role="alert">That file is over 10 MiB. Remove it and choose a smaller file.</p>}
+            {tooBig && <p className="notice error" role="alert">That file is over {FILE_LIMIT_LABEL}. Remove it and choose a smaller file.</p>}
 
             <fieldset className="mode-field">
               <legend>Who can open it?</legend>
@@ -154,7 +168,12 @@ export default function SendPage({ identityRequest }) {
               <label htmlFor="secret">Share passphrase</label>
               <input id="secret" type="password" autoComplete="new-password" aria-describedby="secret-hint"
                 value={phrase} onChange={e => setPhrase(e.target.value)} />
-              <p id="secret-hint" className="field-hint">Use at least 14 characters and send the passphrase separately from the link.</p>
+              <p id="secret-hint" className="field-hint">Generate one or enter at least 14 characters. Send the passphrase separately from the link.</p>
+              <div className="actions">
+                <button type="button" className="secondary" onClick={generatePassphrase}>Generate passphrase</button>
+                {phrase && <button type="button" className="text-button"
+                  onClick={() => copy(phrase, "Passphrase copied. Send it separately.", setStatus)}>Copy passphrase</button>}
+              </div>
             </div>}
 
             <details className="share-settings">

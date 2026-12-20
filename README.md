@@ -6,7 +6,7 @@ The first visit to the homepage opens a three-step tutorial. Select **Skip tutor
 
 ## Send a file
 
-Choose a file up to 10 MiB and select who can open it.
+Choose a file up to 100 MB and select who can open it. For passphrase sharing, you can generate and copy a random passphrase from Send.
 
 | Mode | What to send | What the recipient needs |
 | --- | --- | --- |
@@ -75,7 +75,9 @@ The v2 upload format rejects legacy uploads and unbounded expiry. Hash verificat
 | Backend on Render | Set root to `backend`, build with `pip install -r requirements.txt` and start with `uvicorn app.main:app --host 0.0.0.0 --port $PORT`. Check the [Python runtime selection](https://render.com/docs/python-version). Use HTTPS. |
 | CORS | Set `ALLOWED_ORIGINS` to the exact HTTPS frontend origins separated by commas, without trailing slashes. Local defaults allow localhost and 127.0.0.1 on port 5173. |
 | Frontend on Vercel | Set root to `frontend`, build with `npm run build` and serve `dist`. Set `VITE_API_URL` to the HTTPS API origin before building. This also sets the production content security policy. Other hosts should replicate the headers in `vercel.json`. |
-| Storage | Use a persistent SQLite volume. `DATABASE_URL` defaults to `sqlite:///./cryptovault.db`. The capacity check uses SQLite transactions. `MAX_SHARES` defaults to 100 v2 records. Plan for base64 overhead, database journals and backups. |
+| Storage | Use a persistent SQLite volume. `DATABASE_URL` defaults to `sqlite:///./cryptovault.db`. The capacity check uses SQLite transactions. `MAX_SHARES` defaults to 100 v2 records. MAX_LARGE_STORAGE defaults to 1 GiB of reserved large-share capacity in bytes. Plan for SQLite journals and backups. |
+
+For files over 10 MiB, the browser sends the encrypted bytes in pieces. The share becomes available once every piece arrives. Unfinished uploads expire after 45 minutes and get removed at the next cleanup. Existing links still work. Render free instances lose local SQLite data when restarted or redeployed. [Render storage limitations](https://render.com/docs/free#local-files-lost-on-redeploy).
 
 The API caps request sizes and allows ten upload attempts a minute per client IP per process. Before public use, add shared rate limits, connection limits, trusted proxy settings and storage monitoring at the hosting layer. Anonymous uploads can exhaust a small vault. CORS is a browser policy and does not authenticate API callers. See [OWASP REST security guidance](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html).
 

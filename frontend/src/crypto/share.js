@@ -5,7 +5,9 @@ import { exportPrivateKey, generateRsaKeyPair, importPrivateKey, importPublicKey
 import { sha256Hex } from "./hash.js";
 import { protect, unlock } from "./protect.js";
 
-export const MAX_FILE = 10 * 1024 * 1024;
+export const MAX_FILE = 100_000_000;
+export const FILE_LIMIT_LABEL = "100 MB";
+const INLINE_FILE_LIMIT = 10 * 1024 * 1024;
 const encoder = new TextEncoder();
 const randomToken = () => bufferToHex(crypto.getRandomValues(new Uint8Array(32)));
 const digest = (value) => sha256Hex(encoder.encode(value));
@@ -44,7 +46,7 @@ export function parseShareUrl(input) {
 }
 
 export async function seal(file, { recipient, passphrase, burn, hours }) {
-  if (file.size > MAX_FILE) throw new Error("Choose a file up to 10 MiB.");
+  if (file.size > MAX_FILE) throw new Error("Choose a file up to " + FILE_LIMIT_LABEL + ".");
   const hash = await sha256Hex(await file.arrayBuffer());
   const proof = burn ? randomToken() : null;
   const header = encoder.encode(JSON.stringify({ name: file.name, hash, proof }));
@@ -52,8 +54,8 @@ export async function seal(file, { recipient, passphrase, burn, hours }) {
   const length = new DataView(new ArrayBuffer(4));
   length.setUint32(0, header.length);
   const aes = await generateAesKey();
-  const { ciphertext, iv } = await encryptFile(new Blob([length, header, file]), aes);
-  const link = { token: randomToken(), fingerprint: await sha256Hex(base64ToBuffer(ciphertext)) };
+  const { ciphertext, iv } = await encryptFile(new Blob([length, header, file]), aes, { binary: true });
+  const link = { token: randomToken(), fingerprint: await sha256Hex(ciphertext) };
   let publicKey;
   if (recipient) {
     publicKey = await importPublicKey(recipient);
@@ -65,14 +67,17 @@ export async function seal(file, { recipient, passphrase, burn, hours }) {
     else link.key = key;
   }
   const wrapped_key = await wrapAesKey(await exportAesKeyRaw(aes), publicKey);
-  const payload = { ciphertext, iv, wrapped_key, read_hash: await digest(link.token),
+  const payload = { ciphertext: file.size > INLINE_FILE_LIMIT ? ciphertext : bufferToBase64(ciphertext),
+    iv, wrapped_key, read_hash: await digest(link.token),
     burn_hash: proof && await digest(proof), expiry_hours: hours };
   return { payload, link, hash };
 }
 
 export async function unseal(record, link, passphrase, getIdentity) {
   if (record.version !== link.version) throw new Error("Share format mismatch.");
-  if (link.version === 2 && await sha256Hex(base64ToBuffer(record.ciphertext)) !== link.fingerprint) {
+  const ciphertext = typeof record.ciphertext === "string"
+    ? base64ToBuffer(record.ciphertext) : record.ciphertext;
+  if (link.version === 2 && await sha256Hex(ciphertext) !== link.fingerprint) {
     throw new Error("The encrypted file does not match this link.");
   }
   const key = link.box ? await unlock(link.box, passphrase, "share-v2") : link.key;
@@ -80,7 +85,7 @@ export async function unseal(record, link, passphrase, getIdentity) {
   let bytes;
   try {
     const raw = await unwrapAesKey(record.wrapped_key, privateKey);
-    bytes = await decryptFile(record.ciphertext, record.iv, await importAesKeyRaw(raw));
+    bytes = await decryptFile(ciphertext, record.iv, await importAesKeyRaw(raw));
   } catch {
     throw new Error("Wrong recipient identity or damaged file.");
   }
@@ -92,7 +97,7 @@ export async function unseal(record, link, passphrase, getIdentity) {
     if (n > 4092 || n + 4 > bytes.byteLength) throw new Error("Invalid file header.");
     ({ name, hash, proof } = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 4, n))));
     if (record.burn ? !isToken(proof) : proof !== null) throw new Error("Invalid deletion policy.");
-    bytes = bytes.slice(4 + n);
+    bytes = new Uint8Array(bytes, 4 + n);
   }
   if (typeof name !== "string" || await sha256Hex(bytes) !== hash) throw new Error("Integrity check failed.");
   const safeName = name.replace(/[\\/:*?"<>|\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, "_").trim();
