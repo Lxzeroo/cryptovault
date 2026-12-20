@@ -15,6 +15,12 @@ export default function FileDrop({ file, onFile }) {
     <div
       className={`dropzone${dragging ? " dragging" : ""}`}
       onClick={() => inputRef.current?.click()}
+      onKeyDown={e => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          inputRef.current?.click();
+        }
+      }}
       onDragOver={(e) => {
         e.preventDefault();
         setDragging(true);
@@ -38,7 +44,7 @@ export default function FileDrop({ file, onFile }) {
       ) : (
         <>
           <div className="file-name">drop file // or click to browse</div>
-          <div className="hint">nothing leaves this browser unencrypted</div>
+          <div className="hint">10 MiB maximum · encrypted in your browser</div>
         </>
       )}
     </div>

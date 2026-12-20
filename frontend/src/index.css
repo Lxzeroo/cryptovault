@@ -637,3 +637,17 @@ button.ghost:hover {
 .checkbox-row input {
   accent-color: var(--primary);
 }
+fieldset { padding: 18px; min-width: 0; border: 0; margin: 0; }
+summary { cursor: pointer; padding: 14px 18px; font-size: 0.85rem; text-transform: uppercase; }
+details[open] summary { border-bottom: 1px dashed var(--border); }
+.panel > .status { margin-top: 14px; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.actions .danger { color: var(--secondary); }
+input[type=password], select {
+  width: 100%; padding: 11px; background: #060606; color: var(--primary);
+  border: 1px solid var(--border); font: 0.8rem var(--font-mono);
+}
+.share-link { flex-wrap: wrap; font-size: 0.8rem; }
+.share-link input { min-width: 140px; }
+.status, .file-name { overflow-wrap: anywhere; }
+button:disabled { opacity: .5; cursor: not-allowed; }

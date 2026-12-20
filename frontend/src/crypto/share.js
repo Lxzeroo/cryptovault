@@ -1,107 +1,100 @@
-// Share package: the client-side secret material that lets ANY browser --
-// not just the one that sealed the file -- decrypt it. It travels in the
-// URL fragment (after '#'), which browsers never send to a server, so the
-// backend never sees it (see api.js / fetchEncryptedFile, which is only
-// ever called with the share id).
-//
-// v1 package shape: { v: 1, key: "<base64url PKCS8 RSA private key>" }
-// This is the per-file EPHEMERAL RSA private key (see rsa.js) generated at
-// seal time -- not the sender's or receiver's persistent browser identity.
-// That's what makes the link portable: unwrapping the AES key no longer
-// depends on a keypair that happens to live in one specific browser's
-// localStorage.
+import { base64ToBuffer, bufferToBase64, bufferToHex } from "./encoding.js";
+import { encryptFile, decryptFile, generateAesKey, exportAesKeyRaw, importAesKeyRaw } from "./aes.js";
+import { exportPrivateKey, generateRsaKeyPair, importPrivateKey, importPublicKey,
+  unwrapAesKey, wrapAesKey } from "./rsa.js";
+import { sha256Hex } from "./hash.js";
+import { protect, unlock } from "./protect.js";
 
-function bufferToBase64Url(buffer) {
-  const bytes = new Uint8Array(buffer);
-  let binary = "";
-  for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+export const MAX_FILE = 10 * 1024 * 1024;
+const encoder = new TextEncoder();
+const randomToken = () => bufferToHex(crypto.getRandomValues(new Uint8Array(32)));
+const digest = (value) => sha256Hex(encoder.encode(value));
+const isToken = (s) => typeof s === "string" && /^[a-f0-9]{64}$/.test(s);
+const fromUrl = (s) => s.replace(/-/g, "+").replace(/_/g, "/");
+const toUrl = (s) => s.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+// Everything after # stays out of the initial HTTP request. The application
+// sends only the read token, as a bearer credential, to retrieve ciphertext.
+export function buildShareUrl(shareId, link) {
+  const base = window.location.origin + window.location.pathname;
+  return base + "#cv2=" + toUrl(btoa(JSON.stringify({ ...link, shareId })));
 }
 
-function base64UrlToBuffer(b64url) {
-  const b64 = b64url.replace(/-/g, "+").replace(/_/g, "/");
-  const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
-  const binary = atob(padded);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return bytes.buffer;
-}
-
-/** Build the versioned share package object from an exported private key. */
-export function createSharePackage(privateKeyPkcs8Buffer) {
-  return {
-    v: 1,
-    key: bufferToBase64Url(privateKeyPkcs8Buffer),
-  };
-}
-
-/** Encode the share package as a URL-safe fragment string. */
-export function encodeSharePackage(pkg) {
-  const json = JSON.stringify(pkg);
-  const bytes = new TextEncoder().encode(json);
-  return bufferToBase64Url(bytes.buffer);
-}
-
-/** Decode a fragment string back into the share package object. Throws on malformed input. */
-export function decodeSharePackage(fragment) {
-  let json;
-  try {
-    const buffer = base64UrlToBuffer(fragment);
-    json = new TextDecoder().decode(buffer);
-  } catch {
-    throw new Error("INVALID_SHARE_PACKAGE");
-  }
-  let pkg;
-  try {
-    pkg = JSON.parse(json);
-  } catch {
-    throw new Error("INVALID_SHARE_PACKAGE");
-  }
-  if (!pkg || pkg.v !== 1 || typeof pkg.key !== "string" || !pkg.key) {
-    throw new Error("INVALID_SHARE_PACKAGE");
-  }
-  return pkg;
-}
-
-/** Get the raw PKCS8 buffer for the ephemeral private key out of a decoded package. */
-export function sharePackagePrivateKeyBuffer(pkg) {
-  return base64UrlToBuffer(pkg.key);
-}
-
-/**
- * Build a full share URL: share id as a query param (not secret -- just an
- * opaque lookup token), ephemeral key material as the fragment (never sent
- * to any server by the browser).
- */
-export function buildShareUrl(shareId, pkg) {
-  const base = `${window.location.origin}${window.location.pathname}?share=${encodeURIComponent(shareId)}`;
-  if (!pkg) return base;
-  return `${base}#${encodeSharePackage(pkg)}`;
-}
-
-/**
- * Parse either a full share URL or a bare share id (optionally with a
- * fragment pasted alongside it) into { shareId, fragment }.
- * fragment is null when the pasted input doesn't carry one (legacy link).
- */
 export function parseShareUrl(input) {
-  const trimmed = input.trim();
-
-  // Split off the fragment first -- works whether the rest is a full URL or a bare id.
-  const hashIndex = trimmed.indexOf("#");
-  const withoutFragment = hashIndex === -1 ? trimmed : trimmed.slice(0, hashIndex);
-  const fragment = hashIndex === -1 ? null : trimmed.slice(hashIndex + 1) || null;
-
   try {
-    const url = new URL(withoutFragment);
-    const fromQuery = url.searchParams.get("share");
-    if (fromQuery) return { shareId: fromQuery, fragment };
-    // path-style /share/<id>, in case that format is ever used
-    const pathMatch = url.pathname.match(/share\/([^/]+)/);
-    if (pathMatch) return { shareId: pathMatch[1], fragment };
+    if (input.length > 16384) throw new Error();
+    const [base, fragment, extra] = input.trim().split("#");
+    if (extra !== undefined) throw new Error();
+    if (fragment?.startsWith("cv2=")) {
+      const { shareId, token, fingerprint, key, box } = JSON.parse(atob(fromUrl(fragment.slice(4))));
+      if (typeof shareId !== "string" || !/^[\w-]{32}$/.test(shareId) ||
+          !isToken(token) || !isToken(fingerprint) || (key && box) ||
+          (key && typeof key !== "string")) throw new Error();
+      return { version: 2, shareId, token, fingerprint, key, box };
+    }
+    const shareId = new URL(base, window.location.origin).searchParams.get("share") || base;
+    if (!/^[\w-]{16}$/.test(shareId)) throw new Error();
+    if (!fragment) return { version: 1, shareId };
+    const legacy = JSON.parse(atob(fromUrl(fragment)));
+    if (legacy?.v !== 1 || !legacy.key) throw new Error();
+    return { version: 1, shareId, key: fromUrl(legacy.key) };
   } catch {
-    // not a full URL -- treat withoutFragment as a bare share id
+    throw new Error("Paste the complete share link, including everything after #.");
+  }
+}
+
+export async function seal(file, { recipient, passphrase, burn, hours }) {
+  if (file.size > MAX_FILE) throw new Error("Choose a file up to 10 MiB.");
+  const hash = await sha256Hex(await file.arrayBuffer());
+  const proof = burn ? randomToken() : null;
+  const header = encoder.encode(JSON.stringify({ name: file.name, hash, proof }));
+  if (header.length > 4092) throw new Error("File name is too long.");
+  const length = new DataView(new ArrayBuffer(4));
+  length.setUint32(0, header.length);
+  const aes = await generateAesKey();
+  const { ciphertext, iv } = await encryptFile(new Blob([length, header, file]), aes);
+  const link = { token: randomToken(), fingerprint: await sha256Hex(base64ToBuffer(ciphertext)) };
+  let publicKey;
+  if (recipient) {
+    publicKey = await importPublicKey(recipient);
+  } else {
+    const pair = await generateRsaKeyPair();
+    publicKey = pair.publicKey;
+    const key = await exportPrivateKey(pair.privateKey);
+    if (passphrase) link.box = await protect(key, passphrase, "share-v2");
+    else link.key = key;
+  }
+  const wrapped_key = await wrapAesKey(await exportAesKeyRaw(aes), publicKey);
+  const payload = { ciphertext, iv, wrapped_key, read_hash: await digest(link.token),
+    burn_hash: proof && await digest(proof), expiry_hours: hours };
+  return { payload, link, hash };
+}
+
+export async function unseal(record, link, passphrase, getIdentity) {
+  if (record.version !== link.version) throw new Error("Share format mismatch.");
+  if (link.version === 2 && await sha256Hex(base64ToBuffer(record.ciphertext)) !== link.fingerprint) {
+    throw new Error("The encrypted file does not match this link.");
+  }
+  const key = link.box ? await unlock(link.box, passphrase, "share-v2") : link.key;
+  const privateKey = key ? await importPrivateKey(key) : await getIdentity(passphrase);
+  let bytes;
+  try {
+    const raw = await unwrapAesKey(record.wrapped_key, privateKey);
+    bytes = await decryptFile(record.ciphertext, record.iv, await importAesKeyRaw(raw));
+  } catch {
+    throw new Error("Wrong recipient identity or damaged file.");
   }
 
-  return { shareId: withoutFragment, fragment };
+  let { filename: name, sha256_hash: hash } = record;
+  let proof = null;
+  if (record.version === 2) {
+    const n = new DataView(bytes).getUint32(0);
+    if (n > 4092 || n + 4 > bytes.byteLength) throw new Error("Invalid file header.");
+    ({ name, hash, proof } = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 4, n))));
+    if (record.burn ? !isToken(proof) : proof !== null) throw new Error("Invalid deletion policy.");
+    bytes = bytes.slice(4 + n);
+  }
+  if (typeof name !== "string" || await sha256Hex(bytes) !== hash) throw new Error("Integrity check failed.");
+  const safeName = name.replace(/[\\/:*?"<>|\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, "_").trim();
+  return { bytes, name: safeName || "download", hash, proof };
 }

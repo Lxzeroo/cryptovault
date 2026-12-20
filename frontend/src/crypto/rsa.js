@@ -1,7 +1,7 @@
 // RSA-OAEP: solves the key-exchange problem. AES is fast but both sides need
 // the same key; RSA lets the sender encrypt that AES key with the receiver's
 // PUBLIC key so only the receiver's PRIVATE key can ever unwrap it.
-import { bufferToBase64, base64ToBuffer } from "./encoding";
+import { bufferToBase64, base64ToBuffer } from "./encoding.js";
 
 /** Generate a 2048-bit RSA-OAEP keypair for a user (run once, stored locally). */
 export async function generateRsaKeyPair() {
@@ -64,7 +64,7 @@ export async function importPrivateKey(pkcs8B64) {
     "pkcs8",
     pkcs8,
     { name: "RSA-OAEP", hash: "SHA-256" },
-    true,
+    false,
     ["decrypt"]
   );
 }

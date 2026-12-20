@@ -1,52 +1,66 @@
-"""
-SQLite storage layer.
+"""Keep the original table readable and isolate the v2 format."""
+import os
+from datetime import datetime, timezone
 
-CryptoVault's server never sees plaintext. Every column here holds either
-ciphertext, a wrapped key, a hash, or plain metadata (filename, timestamps).
-The AES key that actually protects the file is encrypted (RSA-OAEP) before
-it ever reaches this table.
-"""
-from datetime import datetime, timedelta
-from sqlalchemy import create_engine, Column, String, DateTime, Boolean, Text
+from sqlalchemy import Boolean, Column, DateTime, String, Text, create_engine, delete
 from sqlalchemy.orm import declarative_base, sessionmaker
 
-DATABASE_URL = "sqlite:///./cryptovault.db"
-
-engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+engine = create_engine(
+    os.getenv("DATABASE_URL", "sqlite:///./cryptovault.db"),
+    connect_args={"check_same_thread": False},
+)
+SessionLocal = sessionmaker(bind=engine)
 Base = declarative_base()
 
 
+def utcnow():
+    # Existing SQLite timestamps are naive UTC.
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
 class VaultFile(Base):
+    """Legacy rows only. Never write a new share to this table."""
     __tablename__ = "vault_files"
 
-    id = Column(String, primary_key=True, index=True)          # share link token
+    id = Column(String, primary_key=True)
     filename = Column(String, nullable=False)
-    ciphertext = Column(Text, nullable=False)                  # base64 AES-GCM output
-    iv = Column(String, nullable=False)                        # base64, 12 bytes for GCM
-    wrapped_key = Column(Text, nullable=False)                 # base64 RSA-OAEP-wrapped AES key
-    sha256_hash = Column(String, nullable=False)                # hex digest of the ORIGINAL plaintext
+    ciphertext = Column(Text, nullable=False)
+    iv = Column(String, nullable=False)
+    wrapped_key = Column(Text, nullable=False)
+    sha256_hash = Column(String, nullable=False)
     burn_after_download = Column(Boolean, default=False)
     downloaded = Column(Boolean, default=False)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=utcnow)
     expires_at = Column(DateTime, nullable=True)
-    # Bumped if the client-side share-package format (see frontend
-    # crypto/share.js) ever changes shape. Never used to store secret
-    # material -- just lets the frontend recognize/reject old links cleanly.
-    crypto_version = Column(String, default="1")
+
+
+class Share(Base):
+    __tablename__ = "shares_v2"
+
+    id = Column(String, primary_key=True)
+    ciphertext = Column(Text, nullable=False)
+    iv = Column(String, nullable=False)
+    wrapped_key = Column(Text, nullable=False)
+    read_hash = Column(String(64), nullable=False)
+    revoke_hash = Column(String(64), nullable=False)
+    burn_hash = Column(String(64))
+    expires_at = Column(DateTime, nullable=False, index=True)
+
+
+def prune():
+    with SessionLocal.begin() as db:
+        now = utcnow()
+        db.execute(delete(Share).where(Share.expires_at <= now))
+        db.execute(delete(VaultFile).where(
+            (VaultFile.expires_at <= now) | VaultFile.downloaded.is_(True)
+        ))
 
 
 def init_db():
     Base.metadata.create_all(bind=engine)
+    prune()
 
 
 def get_db():
-    db = SessionLocal()
-    try:
+    with SessionLocal() as db:
         yield db
-    finally:
-        db.close()
-
-
-def default_expiry(hours: int = 24) -> datetime:
-    return datetime.utcnow() + timedelta(hours=hours)

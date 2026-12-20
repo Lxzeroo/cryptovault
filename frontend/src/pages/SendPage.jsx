@@ -1,249 +1,150 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import FileDrop from "../components/FileDrop";
+import Identity from "../components/Identity";
 import SealBadge from "../components/SealBadge";
-import { getOrCreateKeyPair, exportIdentityPrivateKey, importIdentityPrivateKey, clearKeyPair } from "../crypto/keyStore";
-import { generateAesKey, encryptFile, exportAesKeyRaw } from "../crypto/aes";
-import { generateRsaKeyPair, importPublicKey, wrapAesKey, exportPrivateKey as exportRsaPrivateKey } from "../crypto/rsa";
-import { sha256Hex } from "../crypto/hash";
-import { createSharePackage, buildShareUrl } from "../crypto/share";
-import { uploadEncryptedFile } from "../api";
+import { seal, buildShareUrl, MAX_FILE } from "../crypto/share";
+import { uploadEncryptedFile, revokeShare } from "../api";
 
 export default function SendPage() {
-  // "anyone" (default): a fresh RSA keypair is generated per file and its
-  // private key is embedded in the share link's URL fragment -- so any
-  // browser that opens the complete link can decrypt, with no dependency
-  // on a keypair stored in any particular browser's localStorage.
-  //
-  // "recipient": the old addressed-sharing mode -- paste someone's public
-  // key (their persistent identity, from the Identity panel below) and
-  // only a browser holding the matching private key can unwrap it. Not
-  // portable by link alone; kept for addressed/identity-based sharing.
-  const [mode, setMode] = useState("anyone");
-
-  const [myPublicKeyB64, setMyPublicKeyB64] = useState("");
-  const [receiverKeyInput, setReceiverKeyInput] = useState("");
-  const [importText, setImportText] = useState("");
+  const [mode, setMode] = useState("link");
+  const [recipient, setRecipient] = useState("");
+  const [phrase, setPhrase] = useState("");
   const [file, setFile] = useState(null);
-  const [burnAfterDownload, setBurnAfterDownload] = useState(false);
-  const [sealState, setSealState] = useState("idle");
-  const [hash, setHash] = useState("");
-  const [shareUrl, setShareUrl] = useState("");
+  const [burn, setBurn] = useState(false);
+  const [hours, setHours] = useState(24);
+  const [result, setResult] = useState(null);
+  const [code, setCode] = useState("");
   const [status, setStatus] = useState(null);
   const [busy, setBusy] = useState(false);
+  const ready = file && file.size <= MAX_FILE &&
+    (mode !== "protected" || phrase.trim().length >= 14) &&
+    (mode !== "recipient" || recipient.trim());
 
-  useEffect(() => {
-    getOrCreateKeyPair().then(({ publicKeyB64 }) => {
-      setMyPublicKeyB64(publicKeyB64);
-      setReceiverKeyInput(publicKeyB64);
-    });
-  }, []);
-
-  async function handleSeal() {
-    if (!file) {
-      setStatus({ type: "error", message: "no file selected." });
-      return;
-    }
-    if (mode === "recipient" && !receiverKeyInput.trim()) {
-      setStatus({ type: "error", message: "recipient public key required." });
-      return;
-    }
-
+  async function upload() {
+    if (!ready) return;
     setBusy(true);
-    setSealState("sealing");
-    setStatus({ type: "info", message: "encrypting file locally (AES-256-GCM)..." });
-    setShareUrl("");
-
+    setStatus({ type: "info", message: "Encrypting file and metadata locally…" });
     try {
-      // 1. AES-256-GCM -- encrypt the file locally
-      const aesKey = await generateAesKey();
-      const { ciphertext, iv, plaintextBuffer } = await encryptFile(file, aesKey);
-
-      // 3. SHA-256 -- fingerprint the ORIGINAL plaintext, before it ever left the browser
-      const fileHash = await sha256Hex(plaintextBuffer);
-      setHash(fileHash);
-
-      const rawAesKey = await exportAesKeyRaw(aesKey);
-      let sharePackage = null;
-      let wrappedKey;
-
-      if (mode === "anyone") {
-        setStatus({ type: "info", message: "generating one-time RSA-OAEP keypair for this file..." });
-        // 2. RSA-OAEP -- a fresh keypair, used for THIS FILE ONLY. The public
-        // half wraps the AES key; the private half goes only into the URL
-        // fragment below, never to the server.
-        const { publicKey, privateKey } = await generateRsaKeyPair();
-        wrappedKey = await wrapAesKey(rawAesKey, publicKey);
-        const privateKeyBuffer = await exportRsaPrivateKey(privateKey).then((b64) => {
-          // exportPrivateKey returns base64; share.js wants a raw buffer,
-          // so decode it back -- keeps rsa.js's export API unchanged.
-          const bin = atob(b64);
-          const bytes = new Uint8Array(bin.length);
-          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-          return bytes.buffer;
-        });
-        sharePackage = createSharePackage(privateKeyBuffer);
-      } else {
-        setStatus({ type: "info", message: "wrapping AES key with recipient's public key..." });
-        // 2. RSA-OAEP -- wrap with the pasted recipient identity key. No
-        // fragment secret: the recipient already holds the matching
-        // private key locally (their own Identity panel).
-        const receiverPublicKey = await importPublicKey(receiverKeyInput.trim());
-        wrappedKey = await wrapAesKey(rawAesKey, receiverPublicKey);
-      }
-
-      setStatus({ type: "info", message: "uploading ciphertext..." });
-      const res = await uploadEncryptedFile({
-        filename: file.name,
-        ciphertext,
-        iv,
-        wrapped_key: wrappedKey,
-        sha256_hash: fileHash,
-        burn_after_download: burnAfterDownload,
-        expiry_hours: 24,
+      const { payload, link, hash } = await seal(file, {
+        burn, hours, recipient: mode === "recipient" ? recipient.trim() : "",
+        passphrase: mode === "protected" ? phrase : "",
       });
-
-      setShareUrl(buildShareUrl(res.share_id, sharePackage));
-      setSealState("sealed");
-      setStatus({ type: "success", message: "sealed & uploaded -- server received ciphertext only." });
+      setStatus({ type: "info", message: "Uploading encrypted file…" });
+      const res = await uploadEncryptedFile(payload);
+      setResult({ url: buildShareUrl(res.share_id, link), hash,
+        expires: new Date(res.expires_at).toLocaleString() });
+      setCode(res.share_id + "." + res.revoke_token);
+      setPhrase("");
+      setStatus(null);
     } catch (err) {
-      setSealState("idle");
-      setStatus({ type: "error", message: err.message || "seal operation failed." });
+      setStatus({ type: "error", message: err.name === "DataError" ? "Check the recipient public key." : err.message });
     } finally {
       setBusy(false);
     }
   }
 
-  async function handleExportIdentity() {
-    const text = await exportIdentityPrivateKey();
-    await navigator.clipboard.writeText(text);
-    setStatus({ type: "success", message: "identity private key copied -- store it somewhere safe." });
+  async function copy(text, message) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setStatus({ type: "success", message });
+    } catch {
+      setStatus({ type: "error", message: "Clipboard unavailable. Select and copy the text manually." });
+    }
   }
 
-  async function handleImportIdentity() {
-    if (!importText.trim()) {
-      setStatus({ type: "error", message: "paste an exported identity key first." });
+  async function revoke() {
+    const input = code.trim();
+    if (!/^[\w-]{32}\.[0-9a-f]{64}$/.test(input)) {
+      setStatus({ type: "error", message: "Enter a valid sender revocation code." });
       return;
     }
+    if (!window.confirm("Permanently delete this share from the vault?")) return;
+    setBusy(true);
     try {
-      const { publicKeyB64 } = await importIdentityPrivateKey(importText.trim());
-      setMyPublicKeyB64(publicKeyB64);
-      setImportText("");
-      setStatus({ type: "success", message: "identity imported." });
-    } catch {
-      setStatus({ type: "error", message: "KEY IMPORT FAILED -- the pasted identity key is invalid." });
+      const [id, token] = input.split(".");
+      await revokeShare(id, token);
+      setCode(""); setResult(null);
+      setStatus({ type: "success", message: "Share revoked. Recipients keep existing downloads." });
+    } catch (err) {
+      setStatus({ type: "error", message: err.message });
+    } finally {
+      setBusy(false);
     }
-  }
-
-  async function handleClearIdentity() {
-    clearKeyPair();
-    const { publicKeyB64 } = await getOrCreateKeyPair();
-    setMyPublicKeyB64(publicKeyB64);
-    setStatus({ type: "info", message: "local identity cleared -- a new keypair was generated." });
   }
 
   return (
-    <div>
+    <>
       <div className="panel">
-        <h2>identity.pub</h2>
-        <p className="panel-sub">persistent per-browser RSA-OAEP identity -- only needed for addressed sharing</p>
-        <div className="key-chip">
-          <span className="label">public key -- share so others can address files to you</span>
-        </div>
-        <div className="field" style={{ marginTop: 10 }}>
-          <textarea rows={3} readOnly value={myPublicKeyB64} onFocus={(e) => e.target.select()} />
-        </div>
-        <div className="field">
-          <label>import identity (paste an exported identity bundle)</label>
-          <textarea rows={2} value={importText} onChange={(e) => setImportText(e.target.value)} placeholder="paste exported identity bundle" />
-        </div>
-        <div style={{ display: "flex", gap: 10, marginBottom: 18 }}>
-          <button className="ghost" onClick={handleExportIdentity}>EXPORT PRIVATE KEY</button>
-          <button className="ghost" onClick={handleImportIdentity}>IMPORT</button>
-          <button className="ghost" onClick={handleClearIdentity}>CLEAR</button>
-        </div>
-      </div>
-
-      <div className="panel">
-        <h2>seal_file.sh</h2>
-        <p className="panel-sub">AES-256-GCM encrypts -- RSA-OAEP wraps the key -- SHA-256 fingerprints</p>
-
-        <div className="field">
-          <FileDrop file={file} onFile={setFile} />
-        </div>
-
-        <div className="field">
-          <label>share mode</label>
-          <div style={{ display: "flex", gap: 10 }}>
-            <button
-              className={mode === "anyone" ? "primary" : "ghost"}
-              style={{ flex: 1 }}
-              onClick={() => setMode("anyone")}
-              type="button"
-            >
-              ANYONE WITH LINK
-            </button>
-            <button
-              className={mode === "recipient" ? "primary" : "ghost"}
-              style={{ flex: 1 }}
-              onClick={() => setMode("recipient")}
-              type="button"
-            >
-              SPECIFIC RECIPIENT
-            </button>
-          </div>
-        </div>
-
-        {mode === "anyone" ? (
-          <div className="status info" style={{ marginBottom: 18 }}>
-            a one-time keypair is generated for this file. its private key travels only in the share
-            link's url fragment -- never uploaded, works in any browser that opens the complete link.
-          </div>
-        ) : (
+        <h2>{result ? "share_ready" : "seal_file.sh"}</h2>
+        {result ? <>
           <div className="field">
-            <label>recipient's rsa public key</label>
-            <textarea rows={3} value={receiverKeyInput} onChange={(e) => setReceiverKeyInput(e.target.value)} />
+            <label htmlFor="outgoing">private share link · expires {result.expires}</label>
+            <div className="share-link">
+              <input id="outgoing" type="text" readOnly value={result.url} onFocus={e => e.target.select()} />
+              <button className="ghost" onClick={() => copy(result.url, "Share link copied.")}>Copy link</button>
+              <a href={result.url} target="_blank" rel="noopener noreferrer">Open</a>
+            </div>
           </div>
-        )}
-
-        <div className="checkbox-row">
-          <input
-            type="checkbox"
-            id="burn"
-            checked={burnAfterDownload}
-            onChange={(e) => setBurnAfterDownload(e.target.checked)}
-          />
-          <label htmlFor="burn">burn after first download</label>
-        </div>
-
-        <button className="primary" onClick={handleSeal} disabled={busy}>
-          {busy ? "SEALING..." : "SEAL & UPLOAD"}
-        </button>
-
-        {status && <div className={`status ${status.type}`} style={{ marginTop: 18 }}>{status.message}</div>}
-
-        {sealState !== "idle" && <SealBadge state={sealState} fingerprint={hash} />}
-
-        {shareUrl && (
-          <>
-            <div className="field" style={{ marginTop: 8 }}>
-              <label>share link</label>
-              <div className="share-link">
-                <input type="text" readOnly value={shareUrl} onFocus={(e) => e.target.select()} />
-                <button className="ghost" onClick={() => navigator.clipboard.writeText(shareUrl)}>
-                  COPY
-                </button>
-                <button className="ghost" onClick={() => window.open(shareUrl, "_blank")}>
-                  OPEN
-                </button>
-              </div>
-            </div>
-            <div className="status info">
-              anyone with this complete link can decrypt the file -- the server never received your
-              plaintext file or private key. keep the complete link (including everything after #) private.
-            </div>
-          </>
-        )}
+          <div className="status info">
+            {mode === "protected" ? "Send the passphrase separately." : mode === "link"
+              ? "Anyone with the full link can open this file." : "Only the matching recipient identity can open this file."}
+            {burn && " The app requests deletion after successful verification."}
+          </div>
+          <SealBadge state="sealed" fingerprint={result.hash} />
+          <button className="primary" disabled={busy} onClick={() => {
+            setResult(null); setFile(null); setCode(""); setStatus(null);
+          }}>Send another file</button>
+        </> : <fieldset disabled={busy}>
+          <div className="field">
+            <FileDrop file={file} onFile={value => { if (!busy) { setFile(value); setStatus(null); } }} />
+            {file?.size > MAX_FILE && <div className="status error">Choose a file up to 10 MiB.</div>}
+          </div>
+          <div className="field">
+            <label htmlFor="mode">who can open this file?</label>
+            <select id="mode" value={mode} onChange={e => { setMode(e.target.value); setPhrase(""); }}>
+              <option value="link">Anyone with the complete link</option>
+              <option value="protected">Link + passphrase</option>
+              <option value="recipient">Specific recipient with a public key</option>
+            </select>
+          </div>
+          {mode === "recipient" && <div className="field">
+            <label htmlFor="recipient">recipient public key · verify it directly with the recipient first</label>
+            <textarea id="recipient" rows={3} maxLength={2048} value={recipient} onChange={e => setRecipient(e.target.value)} />
+          </div>}
+          {mode === "protected" && <div className="field">
+            <label htmlFor="secret">share passphrase · 14+ characters · send separately</label>
+            <input id="secret" type="password" autoComplete="new-password" value={phrase} onChange={e => setPhrase(e.target.value)} />
+          </div>}
+          <div className="field">
+            <label htmlFor="expiry">expire after</label>
+            <select id="expiry" value={hours} onChange={e => setHours(Number(e.target.value))}>
+              <option value="1">1 hour</option><option value="6">6 hours</option>
+              <option value="24">24 hours</option><option value="72">3 days</option><option value="168">7 days</option>
+            </select>
+          </div>
+          <div className="checkbox-row">
+            <input type="checkbox" id="burn" checked={burn} onChange={e => setBurn(e.target.checked)} />
+            <label htmlFor="burn">delete after first verified open · recipients can keep copies</label>
+          </div>
+          <button className="primary" onClick={upload} disabled={busy || !ready}>
+            {busy ? "SEALING…" : "SEAL & UPLOAD"}
+          </button>
+        </fieldset>}
+        {status && <div role="status" className={"status " + status.type}>{status.message}</div>}
       </div>
-    </div>
+      <details className="panel" open={Boolean(result)}>
+        <summary>Sender controls / revoke a share</summary>
+        <div className="field">
+          <label htmlFor="code">private revocation code · save separately before leaving · never send to the recipient</label>
+          <input id="code" type="text" autoComplete="off" spellCheck={false} value={code}
+            readOnly={Boolean(result)} onChange={e => setCode(e.target.value)} onFocus={e => e.target.select()} />
+          <div className="actions">
+            {result && <button className="ghost" onClick={() => copy(code, "Sender code copied. Keep it private.")}>Copy code</button>}
+            <button className="ghost danger" disabled={busy || !code.trim()} onClick={revoke}>Revoke share</button>
+          </div>
+        </div>
+      </details>
+      <Identity />
+    </>
   );
 }
