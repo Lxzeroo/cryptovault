@@ -94,7 +94,7 @@ export default function App() {
       <footer className="page-footer">
         <div className="footer-brand">
           <Wordmark />
-          <span>Lxzeroo/Affan</span>
+          <a href="https://github.com/Lxzeroo" target="_blank" rel="noopener noreferrer">Lxzeroo/Affan</a>
         </div>
         <a href="https://github.com/Lxzeroo/cryptovault" target="_blank" rel="noopener noreferrer">Source on GitHub</a>
       </footer>
