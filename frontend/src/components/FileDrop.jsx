@@ -1,52 +1,45 @@
 import { useRef, useState } from "react";
+import { FileIcon, UploadSimpleIcon, XIcon } from "@phosphor-icons/react";
 
-export default function FileDrop({ file, onFile }) {
+export default function FileDrop({ file, onFile, disabled }) {
   const inputRef = useRef(null);
   const [dragging, setDragging] = useState(false);
 
-  function handleDrop(e) {
-    e.preventDefault();
+  function handleDrop(event) {
+    event.preventDefault();
     setDragging(false);
-    const dropped = e.dataTransfer.files?.[0];
+    if (disabled) return;
+    const dropped = event.dataTransfer.files?.[0];
     if (dropped) onFile(dropped);
   }
 
   return (
-    <div
-      className={`dropzone${dragging ? " dragging" : ""}`}
-      onClick={() => inputRef.current?.click()}
-      onKeyDown={e => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          inputRef.current?.click();
-        }
-      }}
-      onDragOver={(e) => {
-        e.preventDefault();
-        setDragging(true);
-      }}
-      onDragLeave={() => setDragging(false)}
-      onDrop={handleDrop}
-      role="button"
-      tabIndex={0}
-    >
-      <input
-        ref={inputRef}
-        type="file"
-        hidden
-        onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])}
-      />
-      {file ? (
-        <>
-          <div className="file-name">{file.name}</div>
-          <div className="hint">{(file.size / 1024).toFixed(1)} KB -- click to select a different file</div>
-        </>
-      ) : (
-        <>
-          <div className="file-name">drop file // or click to browse</div>
-          <div className="hint">10 MiB maximum · encrypted in your browser</div>
-        </>
-      )}
+    <div className={`dropzone${dragging ? " dragging" : ""}${file ? " filled" : ""}`}
+      onDragOver={event => { event.preventDefault(); if (!disabled) setDragging(true); }}
+      onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget)) setDragging(false); }}
+      onDrop={handleDrop}>
+      <input ref={inputRef} type="file" hidden disabled={disabled} onChange={event => {
+        if (event.target.files[0]) onFile(event.target.files[0]);
+        event.target.value = "";
+      }} />
+      {file ? <>
+        <span className="file-icon"><FileIcon size={23} aria-hidden="true" /></span>
+        <span className="file-details">
+          <strong>{file.name}</strong>
+          <small>{new Intl.NumberFormat(undefined, {
+            style: "unit", unit: file.size >= 1024 * 1024 ? "megabyte" : "kilobyte", maximumFractionDigits: 1
+          }).format(file.size / (file.size >= 1024 * 1024 ? 1024 * 1024 : 1024))}</small>
+        </span>
+        <button type="button" className="icon-button" aria-label="Remove file" disabled={disabled} onClick={() => onFile(null)}>
+          <XIcon size={20} />
+        </button>
+      </> : <>
+        <span className="file-icon"><UploadSimpleIcon size={23} aria-hidden="true" /></span>
+        <button type="button" className="drop-trigger" disabled={disabled} onClick={() => inputRef.current?.click()}>
+          <strong>Choose a file</strong><span> or drag it here</span>
+          <small>One file, up to 10 MiB</small>
+        </button>
+      </>}
     </div>
   );
 }

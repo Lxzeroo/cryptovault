@@ -1,38 +1,20 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowDownIcon, ArrowUpIcon, BookOpenIcon, LockKeyIcon, VaultIcon } from "@phosphor-icons/react";
 import SendPage from "./pages/SendPage";
 import ReceivePage from "./pages/ReceivePage";
-
-const PIPELINE = [
-  {
-    index: "1",
-    algo: "AES-256-GCM",
-    desc: "encrypts the file locally before it ever leaves the browser.",
-  },
-  {
-    index: "2",
-    algo: "RSA-OAEP",
-    desc: "wraps a fresh AES key for every file.",
-  },
-  {
-    index: "3",
-    algo: "SHA-256",
-    desc: "fingerprints the file so tampering in transit gets caught.",
-  },
-  {
-    index: "4",
-    algo: "TRANSFER",
-    desc: "keeps filenames and fingerprints inside the encrypted file.",
-  },
-];
+import QuickGuide, { hasSeenGuide, rememberGuide } from "./components/QuickGuide";
 
 const initialLink = window.location.hash.startsWith("#cv2=") || new URLSearchParams(window.location.search).has("share")
   ? window.location.href : "";
 if (initialLink) window.history.replaceState(null, "", window.location.pathname);
 
 export default function App() {
-
   const [tab, setTab] = useState(initialLink ? "receive" : "send");
   const [incoming, setIncoming] = useState({ link: initialLink, index: 0 });
+  const [guideOpen, setGuideOpen] = useState(() => !initialLink && !hasSeenGuide());
+  const guideButton = useRef(null);
+  const [identityRequest, setIdentityRequest] = useState(0);
+  const receiving = tab === "receive";
 
   useEffect(() => {
     function onLink() {
@@ -41,65 +23,69 @@ export default function App() {
       window.history.replaceState(null, "", window.location.pathname);
       setIncoming(previous => ({ link, index: previous.index + 1 }));
       setTab("receive");
+      setGuideOpen(false);
     }
     window.addEventListener("hashchange", onLink);
     return () => window.removeEventListener("hashchange", onLink);
   }, []);
 
+  function finishGuide() {
+    rememberGuide();
+    setGuideOpen(false);
+    requestAnimationFrame(() => guideButton.current?.focus());
+  }
+
   return (
     <div className="app-shell">
-      <div className="crt-overlay" aria-hidden="true" />
-
+      <a className="skip-content" href="#workspace">Skip to file sharing</a>
       <header className="topbar">
-        <div className="wordmark">
-          <span className="mark">$</span> cryptovault
+        <div className="topbar-inner">
+          <span className="wordmark"><span className="brand-mark"><VaultIcon size={23} weight="bold" /></span>CryptoVault</span>
+          <nav className="nav-tabs" aria-label="File sharing">
+            <button type="button" aria-current={!receiving ? "page" : undefined} onClick={() => setTab("send")}>
+              <ArrowUpIcon size={17} aria-hidden="true" /> Send
+            </button>
+            <button type="button" aria-current={receiving ? "page" : undefined} onClick={() => setTab("receive")}>
+              <ArrowDownIcon size={17} aria-hidden="true" /> Receive
+            </button>
+          </nav>
+          <button type="button" ref={guideButton} className="guide-trigger" onClick={() => setGuideOpen(true)}>
+            <BookOpenIcon size={19} aria-hidden="true" /> <span>Quick guide</span>
+          </button>
         </div>
-        <nav className="nav-tabs">
-          <button className={`nav-tab${tab === "send" ? " active" : ""}`} onClick={() => setTab("send")}>
-            SEND
-          </button>
-          <button className={`nav-tab${tab === "receive" ? " active" : ""}`} onClick={() => setTab("receive")}>
-            RECEIVE
-          </button>
-        </nav>
       </header>
 
-      <main>
-        <section className="hero">
-          <div className="hero-eyebrow">./cryptovault --help</div>
-          <h1>
-            Sealed client-side.
-            <br />
-            Shared on your terms.
-            <span className="cursor" aria-hidden="true" />
-          </h1>
-          <p>
-            cryptovault never receives a plaintext file or a private key. every seal is cut in your
-            browser using three algorithms, each doing exactly one job.
-          </p>
+      <main id="workspace" tabIndex={-1} className="workspace">
+        <div className="work-column">
+          <div className="page-intro">
+            <h1>{receiving ? "Open a shared file." : "Share a file privately."}</h1>
+            <p>{receiving ? "Use the complete CryptoVault link from your sender to decrypt and download the file." :
+              "Choose a file and who can open it, then share the link."}</p>
+          </div>
+          <div hidden={receiving}><SendPage identityRequest={identityRequest} /></div>
+          <div hidden={!receiving}><ReceivePage key={incoming.index} initialLink={incoming.link} onManageIdentity={() => {
+            setTab("send");
+            setIdentityRequest(count => count + 1);
+          }} /></div>
+        </div>
 
-          <div className="pipeline">
-            <div className="pipeline-titlebar">+--- pipeline.log ---+</div>
-            <div className="pipeline-rows">
-              {PIPELINE.map((step) => (
-                <div className="pipeline-step" key={step.index}>
-                  <div className="step-index">{step.index}</div>
-                  <div className="step-algo">{step.algo}</div>
-                  <div className="step-desc">{step.desc}</div>
-                </div>
-              ))}
+        <aside className="privacy-card" aria-label="How your files are protected">
+          <img src="/sealed-envelope.webp" alt="" width="940" height="940" fetchPriority="high" />
+          <div className="privacy-caption">
+            <span className="privacy-icon"><LockKeyIcon size={23} aria-hidden="true" /></span>
+            <div>
+              <h2>Encrypted in your browser</h2>
+              <p>Your file and its name are encrypted before upload. CryptoVault never receives the key needed to open it.</p>
             </div>
           </div>
-        </section>
-
-        <div hidden={tab !== "send"}><SendPage /></div>
-        {tab === "receive" && <ReceivePage key={incoming.index} initialLink={incoming.link} />}
+        </aside>
       </main>
 
-      <footer>
-        <span>cryptovault -- cryptography &amp; network security project</span>
-        <span>AES-256-GCM // RSA-OAEP // SHA-256</span>
+      <footer className="page-footer">
+        <span>CryptoVault</span>
+        <a href="https://github.com/Lxzeroo/cryptovault" target="_blank" rel="noopener noreferrer">Source on GitHub</a>
       </footer>
+      {guideOpen && <QuickGuide onDismiss={finishGuide} />}
     </div>
   );
 }

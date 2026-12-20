@@ -2,6 +2,8 @@
 
 CryptoVault is a browser-based file sharing project built with React, Web Crypto, FastAPI and SQLite. It demonstrates AES-256-GCM, RSA-OAEP and SHA-256 in a single transfer. The browser encrypts the file, filename and plaintext fingerprint before upload.
 
+The first visit to the homepage opens a three-step tutorial. Select **Skip tutorial** to start immediately, or open **Quick guide** from any screen to revisit it.
+
 ## Send a file
 
 Choose a file up to 10 MiB and select who can open it.
@@ -12,13 +14,13 @@ Choose a file up to 10 MiB and select who can open it.
 | Link + passphrase | The full link and a long, unique passphrase through a different channel | Both secrets |
 | Specific recipient | The full link after checking the recipient's public key with them directly | The corresponding private identity and its passphrase |
 
-Choose an expiry from one hour to seven days. The default is 24 hours. After upload, **save the private revocation code separately**. It can delete the share and is displayed only during this session. To use it later open **Send → Sender controls**, paste the code and confirm revocation. The recipient link does not grant this permission.
+Choose an expiry from one hour to seven days. The default is 24 hours. After upload, **save the private revocation code separately**. It can delete the share and is displayed only during this session. To use it later open **Send → Revoke a share**, paste the code and confirm revocation. The recipient link does not grant this permission.
 
-**Delete after first verified open** asks the server to remove the file after the browser decrypts and checks it, before the browser starts saving it. Confirmation requires a random proof carried inside the encrypted file. Only one concurrent confirmation can succeed. A failed decryption leaves the share available. A network failure or cancelled save after deletion can mean the file must be sent again. A recipient can retain an earlier download or skip confirmation with their own client. Revocation and expiry cannot recall copies.
+**Delete the share after the first verified download** asks the server to remove the file after the browser decrypts and checks it, before the browser starts saving it. Confirmation requires a random proof carried inside the encrypted file. Only one concurrent confirmation can succeed. A failed decryption leaves the share available. A network failure or cancelled save after deletion can mean the file must be sent again. A recipient can retain an earlier download or skip confirmation with their own client. Revocation and expiry cannot recall copies.
 
 ## Receive a file
 
-Open the link or paste it into **Receive**. The app clears the incoming link from the address bar. Keep the original message if you need to reload. Enter the passphrase if prompted, then choose **Unseal & download**. Only open files from trusted sources. File integrity does not authenticate the sender or check the contents for malware.
+Open the link or paste it into **Receive**. The app clears the incoming link from the address bar. Keep the original message if you need to reload. Enter the passphrase if prompted, then choose **Decrypt and download**. Only open files from trusted sources. File integrity does not authenticate the sender or check the contents for malware.
 
 To receive addressed shares, first open **Send → Recipient identity**, choose a passphrase and create an identity. Give senders only your public key. Copy the encrypted backup somewhere private and keep the passphrase separately. Restore it in another browser using **Import identity**. Clearing site data without a backup can permanently lose access.
 
