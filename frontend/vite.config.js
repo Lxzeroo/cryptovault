@@ -1,8 +1,15 @@
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 
+const metadataOrigin = "https://cryptovault-navy.vercel.app";
+const defaultSite = "https://linkloom-share.pages.dev";
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "VITE_");
+  const site = new URL(env.VITE_SITE_URL || defaultSite);
+  if (site.protocol !== "https:" || site.pathname !== "/" || site.search || site.hash || site.username || site.password) {
+    throw new Error("VITE_SITE_URL must be the public HTTPS origin.");
+  }
   const verification = process.env.GOOGLE_SITE_VERIFICATION?.trim();
   if (verification && !/^[A-Za-z0-9_-]+$/.test(verification)) {
     throw new Error("GOOGLE_SITE_VERIFICATION must contain only the Search Console verification value.");
@@ -15,7 +22,7 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), {
       name: "production-csp",
       apply: "build",
-      transformIndexHtml() {
+      transformIndexHtml(html) {
         const tags = [{
           tag: "meta", injectTo: "head-prepend",
           attrs: {
@@ -28,7 +35,19 @@ export default defineConfig(({ mode }) => {
           tag: "meta", injectTo: "head",
           attrs: { name: "google-site-verification", content: verification },
         });
-        return tags;
+        return { html: html.replaceAll(metadataOrigin, site.origin), tags };
+      },
+      generateBundle() {
+        this.emitFile({
+          type: "asset", fileName: "robots.txt",
+          source: "User-agent: *\nAllow: /\n\nSitemap: " + site.origin + "/sitemap.xml\n",
+        });
+        this.emitFile({
+          type: "asset", fileName: "sitemap.xml",
+          source: '<?xml version="1.0" encoding="UTF-8"?>\n' +
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+            "  <url><loc>" + site.origin + "/</loc></url>\n</urlset>\n",
+        });
       },
     }],
     build: { assetsInlineLimit: 0 },

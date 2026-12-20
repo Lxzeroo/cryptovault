@@ -1,6 +1,6 @@
 # Linkloom
 
-[Open Linkloom](https://cryptovault-navy.vercel.app/)
+[Open Linkloom](https://linkloom-share.pages.dev/)
 
 Linkloom is a browser-based file sharing project built with React, Web Crypto, FastAPI and SQLite. It demonstrates AES-256-GCM, RSA-OAEP and SHA-256 in a single transfer. The browser encrypts the file, filename and plaintext fingerprint before upload.
 
@@ -76,7 +76,7 @@ The v2 upload format rejects legacy uploads and unbounded expiry. Hash verificat
 | --- | --- |
 | Backend on Render | Set root to `backend`, build with `pip install -r requirements.txt` and start with `uvicorn app.main:app --host 0.0.0.0 --port $PORT`. Check the [Python runtime selection](https://render.com/docs/python-version). Use HTTPS. |
 | CORS | Set `ALLOWED_ORIGINS` to the exact HTTPS frontend origins separated by commas, without trailing slashes. Local defaults allow localhost and 127.0.0.1 on port 5173. |
-| Frontend on Vercel | Set root to `frontend`, build with `npm run build` and serve `dist`. Set `VITE_API_URL` to the HTTPS API origin before building. This also sets the production content security policy. Other hosts should replicate the headers in `vercel.json`. |
+| Frontend on Cloudflare Pages | Deploy the Vite frontend from `dist`. Set `VITE_API_URL` to the HTTPS Render API origin before building. |
 | Storage | Use a persistent SQLite volume. `DATABASE_URL` defaults to `sqlite:///./cryptovault.db`. The capacity check uses SQLite transactions. `MAX_SHARES` defaults to 100 v2 records. MAX_LARGE_STORAGE defaults to 1 GiB of reserved large-share capacity in bytes. Plan for SQLite journals and backups. |
 
 For files over 10 MiB, the browser sends the encrypted bytes in pieces. The share becomes available once every piece arrives. Unfinished uploads expire after 45 minutes and get removed at the next cleanup. Existing links still work. Render free instances lose local SQLite data when restarted or redeployed. [Render storage limitations](https://render.com/docs/free#local-files-lost-on-redeploy).
@@ -84,6 +84,12 @@ For files over 10 MiB, the browser sends the encrypted bytes in pieces. The shar
 The API caps request sizes and allows ten upload attempts a minute per client IP per process. Before public use, add shared rate limits, connection limits, trusted proxy settings and storage monitoring at the hosting layer. Anonymous uploads can exhaust a small vault. CORS is a browser policy and does not authenticate API callers. See [OWASP REST security guidance](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html).
 
 Dependabot checks npm and Python requirements weekly when enabled on the default branch. Review dependency changes and rerun both test suites before deployment.
+
+### Cloudflare Pages frontend
+
+The Linkloom frontend uses Cloudflare Pages Direct Upload. In the frontend directory, install dependencies with npm ci, build with npm run build, then deploy dist with npx wrangler pages deploy dist --project-name linkloom-share --branch main. The Vercel address remains available for links and recipient identities created there. Set VITE_SITE_URL to the assigned public HTTPS origin and VITE_API_URL to the Render API origin. The build uses the site origin for search metadata, robots.txt, and the sitemap. The Pages headers are in frontend/public/_headers.
+
+Add the exact new Pages origin to the Render API's ALLOWED_ORIGINS list while retaining origins still used by existing shares. Verify an upload and a download before switching public links. Recipient identities are tied to the original browser origin. To move an identity, export its encrypted backup from the old site and import it on the new site.
 
 ## License
 
