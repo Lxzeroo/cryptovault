@@ -89,16 +89,8 @@ svg { flex-shrink: 0; vertical-align: middle; }
   align-items: center;
   gap: 1rem;
 }
-.wordmark { display: inline-flex; align-items: center; gap: .65rem; color: var(--ink); font-size: 1.18rem; font-weight: 850; letter-spacing: -.045em; }
-.brand-mark {
-  display: grid;
-  place-items: center;
-  width: 2.35rem;
-  height: 2.35rem;
-  border-radius: .7rem;
-  background: #242321;
-  color: #f9ede3;
-}
+.wordmark { display: block; width: min(100%, clamp(9rem, 49vw, 11.75rem)); }
+.wordmark img { display: block; width: 100%; height: auto; }
 .nav-tabs {
   display: flex;
   gap: .25rem;
