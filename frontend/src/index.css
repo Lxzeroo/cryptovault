@@ -305,6 +305,8 @@ details[open] > summary > .details-caret { transform: rotate(180deg); }
 .icon-input { position: relative; display: grid; align-items: center; }
 .icon-input svg { position: absolute; margin-inline-start: .85rem; color: var(--muted); pointer-events: none; }
 .icon-input input { padding-inline-start: 2.65rem; }
+.passphrase-input { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; }
+.passphrase-toggle { min-width: 5.2rem; padding-inline: .65rem; }
 .safety-note { border-top: 1px solid var(--line); margin-top: 1.25rem; padding-top: 1rem; display: flex; align-items: flex-start; gap: .55rem; color: var(--muted); font-size: .84rem; }
 .safety-note svg { margin-top: .12rem; }
 
