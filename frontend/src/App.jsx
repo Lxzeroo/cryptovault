@@ -92,7 +92,10 @@ export default function App() {
       </main>
 
       <footer className="page-footer">
-        <Wordmark />
+        <div className="footer-brand">
+          <Wordmark />
+          <span>Lxzeroo/Affan</span>
+        </div>
         <a href="https://github.com/Lxzeroo/cryptovault" target="_blank" rel="noopener noreferrer">Source on GitHub</a>
       </footer>
       {guideOpen && <QuickGuide onDismiss={finishGuide} />}

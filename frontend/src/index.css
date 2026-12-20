@@ -310,6 +310,9 @@ details[open] > summary > .details-caret { transform: rotate(180deg); }
 .utility-body > * + * { margin-top: .8rem; }
 .page-footer { border-top: 1px solid var(--line); padding-block: 1.15rem; display: flex; gap: .8rem; align-items: center; justify-content: space-between; color: var(--muted); font-size: .82rem; }
 .page-footer .wordmark { width: min(100%, 8rem); }
+.footer-brand { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .65rem; min-width: 0; }
+.footer-brand span { font-weight: 750; }
+.save-file { justify-self: start; text-decoration: none; }
 .page-footer a { text-underline-offset: .2em; }
 
 .guide-dialog {
@@ -353,6 +356,7 @@ details[open] > summary > .details-caret { transform: rotate(180deg); }
   .mode-option svg { display: none; }
 }
 @media (max-width: 48rem) {
+  input[type=text], input[type=password], textarea, select { font-size: 1rem; }
   .topbar-inner, .workspace, .page-footer { width: calc(100% - 2rem); }
   .topbar-inner { min-height: 0; grid-template-columns: 1fr auto; gap: .6rem; padding-block: .65rem; }
   .nav-tabs { grid-column: 1 / -1; grid-row: 2; }

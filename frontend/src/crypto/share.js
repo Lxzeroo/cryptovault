@@ -45,43 +45,65 @@ export function parseShareUrl(input) {
   }
 }
 
-export async function seal(file, { recipient, passphrase, burn, hours }) {
-  if (file.size > MAX_FILE) throw new Error("Choose a file up to " + FILE_LIMIT_LABEL + ".");
+async function encryptPackage(file, aes, proof) {
   const hash = await sha256Hex(await file.arrayBuffer());
-  const proof = burn ? randomToken() : null;
   const header = encoder.encode(JSON.stringify({ name: file.name, hash, proof }));
   if (header.length > 4092) throw new Error("File name is too long.");
   const length = new DataView(new ArrayBuffer(4));
   length.setUint32(0, header.length);
-  const aes = await generateAesKey();
   const { ciphertext, iv } = await encryptFile(new Blob([length, header, file]), aes, { binary: true });
-  const link = { token: randomToken(), fingerprint: await sha256Hex(ciphertext) };
-  let publicKey;
+  return { ciphertext, iv, hash, fingerprint: await sha256Hex(ciphertext) };
+}
+
+async function wrapForRecipient(aes, recipient, passphrase) {
+  const raw = await exportAesKeyRaw(aes);
   if (recipient) {
-    publicKey = await importPublicKey(recipient);
-  } else {
-    const pair = await generateRsaKeyPair();
-    publicKey = pair.publicKey;
-    const key = await exportPrivateKey(pair.privateKey);
-    if (passphrase) link.box = await protect(key, passphrase, "share-v2");
-    else link.key = key;
+    return { wrappedKey: await wrapAesKey(raw, await importPublicKey(recipient)), linkKey: {} };
   }
-  const wrapped_key = await wrapAesKey(await exportAesKeyRaw(aes), publicKey);
+  const { publicKey, privateKey } = await generateRsaKeyPair();
+  const key = await exportPrivateKey(privateKey);
+  const [wrappedKey, box] = await Promise.all([
+    wrapAesKey(raw, publicKey),
+    passphrase ? protect(key, passphrase, "share-v2") : null,
+  ]);
+  return { wrappedKey, linkKey: box ? { box } : { key } };
+}
+
+export async function seal(file, { recipient, passphrase, burn, hours }) {
+  if (file.size > MAX_FILE) throw new Error("Choose a file up to " + FILE_LIMIT_LABEL + ".");
+  const aes = await generateAesKey();
+  const token = randomToken();
+  const proof = burn ? randomToken() : null;
+  // The file and key operations are independent and use the browser's native crypto.
+  const [{ ciphertext, iv, hash, fingerprint }, { wrappedKey, linkKey }, readHash, burnHash] =
+    await Promise.all([
+      encryptPackage(file, aes, proof),
+      wrapForRecipient(aes, recipient, passphrase),
+      digest(token),
+      proof ? digest(proof) : null,
+    ]);
+  const link = { token, fingerprint, ...linkKey };
   const payload = { ciphertext: file.size > INLINE_FILE_LIMIT ? ciphertext : bufferToBase64(ciphertext),
-    iv, wrapped_key, read_hash: await digest(link.token),
-    burn_hash: proof && await digest(proof), expiry_hours: hours };
+    iv, wrapped_key: wrappedKey, read_hash: readHash, burn_hash: burnHash, expiry_hours: hours };
   return { payload, link, hash };
+}
+
+async function getShareKey(link, passphrase, getIdentity) {
+  const key = link.box ? await unlock(link.box, passphrase, "share-v2") : link.key;
+  return key ? importPrivateKey(key) : getIdentity(passphrase);
 }
 
 export async function unseal(record, link, passphrase, getIdentity) {
   if (record.version !== link.version) throw new Error("Share format mismatch.");
   const ciphertext = typeof record.ciphertext === "string"
     ? base64ToBuffer(record.ciphertext) : record.ciphertext;
-  if (link.version === 2 && await sha256Hex(ciphertext) !== link.fingerprint) {
+  const [fingerprint, privateKey] = await Promise.all([
+    link.version === 2 ? sha256Hex(ciphertext) : null,
+    getShareKey(link, passphrase, getIdentity),
+  ]);
+  if (link.version === 2 && fingerprint !== link.fingerprint) {
     throw new Error("The encrypted file does not match this link.");
   }
-  const key = link.box ? await unlock(link.box, passphrase, "share-v2") : link.key;
-  const privateKey = key ? await importPrivateKey(key) : await getIdentity(passphrase);
   let bytes;
   try {
     const raw = await unwrapAesKey(record.wrapped_key, privateKey);

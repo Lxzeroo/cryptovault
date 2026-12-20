@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { DownloadSimpleIcon, InfoIcon, LinkSimpleIcon } from "@phosphor-icons/react";
 import SealBadge from "../components/SealBadge";
 import PassphraseInput from "../components/PassphraseInput";
@@ -11,11 +11,16 @@ export default function ReceivePage({ initialLink, onManageIdentity }) {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [status, setStatus] = useState(null);
+  const [savedFile, setSavedFile] = useState(null);
   const [busy, setBusy] = useState(false);
   let link;
   try { link = parseShareUrl(input); } catch { /* allow partial input */ }
   const addressed = link && !link.key && !link.box;
   const needsPassword = link?.box || (addressed && identityInfo().protected);
+
+  useEffect(() => {
+    if (savedFile) return () => URL.revokeObjectURL(savedFile.url);
+  }, [savedFile]);
 
   async function download(event) {
     event.preventDefault();
@@ -32,16 +37,16 @@ export default function ReceivePage({ initialLink, onManageIdentity }) {
         await confirmDownload(parsed.shareId, file.proof);
       }
       const url = URL.createObjectURL(new Blob([file.bytes], { type: "application/octet-stream" }));
+      setSavedFile({ url, name: file.name });
       const a = document.createElement("a");
       a.href = url;
       a.download = file.name;
       document.body.appendChild(a);
       a.click();
       a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 30000);
       setPassword("");
       setStatus({ type: "success", hash: file.hash,
-        message: "Verified " + file.name + ". Download started." + (record.burn ? " Share deleted." : "") });
+        message: "Verified " + file.name + "." + (record.burn ? " Share deleted." : "") });
     } catch (err) {
       setStatus({ type: "error", message: err.message || "File could not be opened." });
     } finally {
@@ -58,7 +63,13 @@ export default function ReceivePage({ initialLink, onManageIdentity }) {
             <LinkSimpleIcon size={20} aria-hidden="true" />
             <input id="incoming" type="text" value={input} spellCheck={false} autoComplete="off"
               disabled={busy} maxLength={16384} placeholder="Paste your CryptoVault link" aria-describedby="link-hint"
-              onChange={e => { setInput(e.target.value); setPassword(""); setShowPassword(false); setStatus(null); }} />
+              onChange={e => {
+                setInput(e.target.value);
+                setPassword("");
+                setShowPassword(false);
+                setStatus(null);
+                setSavedFile(null);
+              }} />
           </div>
           <p id="link-hint" className="field-hint">Include everything after the # in the link.</p>
         </div>
@@ -75,6 +86,12 @@ export default function ReceivePage({ initialLink, onManageIdentity }) {
           {busy ? "Opening file…" : "Decrypt and download"} <DownloadSimpleIcon size={19} aria-hidden="true" />
         </button>
         {status && <p role="status" className={"notice " + status.type}>{status.message}</p>}
+        {savedFile && <div className="field">
+          <a className="secondary save-file" href={savedFile.url} download={savedFile.name}>
+            <DownloadSimpleIcon size={19} aria-hidden="true" /> Save file
+          </a>
+          <p className="field-hint">Use this if the download didn’t start.</p>
+        </div>}
         {status?.hash && <SealBadge fingerprint={status.hash} />}
       </form>
       <p className="safety-note"><InfoIcon size={19} aria-hidden="true" /> Only download files you were expecting from someone you trust.</p>
