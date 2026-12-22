@@ -1,0 +1,59 @@
+plugins {
+    id 'com.android.application' version '8.13.2'
+}
+
+def signingStore = System.getenv('LINKLOOM_KEYSTORE')
+
+android {
+    namespace = 'io.github.lxzeroo.linkloom'
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = 'io.github.lxzeroo.linkloom'
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 1
+        versionName = '1.0.0'
+    }
+
+    sourceSets.main.assets.srcDir('../../frontend/dist-android')
+
+    signingConfigs {
+        if (signingStore) {
+            release {
+                storeFile = file(signingStore)
+                storePassword = System.getenv('LINKLOOM_STORE_PASSWORD')
+                keyAlias = System.getenv('LINKLOOM_KEY_ALIAS')
+                keyPassword = System.getenv('LINKLOOM_KEY_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix = '.debug'
+            resValue 'string', 'app_name', 'Linkloom Preview'
+        }
+        release {
+            resValue 'string', 'app_name', 'Linkloom'
+            if (signingStore) signingConfig = signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+tasks.named('preBuild').configure {
+    doFirst {
+        if (!file('../../frontend/dist-android/index.html').isFile()) {
+            throw new GradleException('Build the Linkloom frontend in Android mode first.')
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.14.0'
+}

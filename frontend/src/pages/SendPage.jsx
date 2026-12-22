@@ -9,6 +9,7 @@ import PassphraseInput from "../components/PassphraseInput";
 import SealBadge from "../components/SealBadge";
 import { seal, buildShareUrl, FILE_LIMIT_LABEL, MAX_FILE } from "../crypto/share";
 import { uploadEncryptedFile, revokeShare } from "../api";
+import { copyText, isAndroidApp, shareOnAndroid } from "../android";
 
 const modes = [
   { id: "link", label: "Anyone with the link", Icon: LinkSimpleIcon },
@@ -46,7 +47,7 @@ export default function SendPage({ identityRequest }) {
     if (!ready || busy) return;
     setShowPhrase(false);
     setBusy(true);
-    setStatus({ type: "info", message: "Encrypting your file in this browser…" });
+    setStatus({ type: "info", message: "Encrypting your file on this device…" });
     try {
       const { payload, link, hash } = await seal(file, {
         burn, hours, recipient: mode === "recipient" ? recipient.trim() : "",
@@ -72,7 +73,7 @@ export default function SendPage({ identityRequest }) {
 
   async function copy(value, message, updateStatus) {
     try {
-      await navigator.clipboard.writeText(value);
+      await copyText(value);
       updateStatus({ type: "success", message });
     } catch {
       updateStatus({ type: "error", message: "Couldn’t copy automatically. Select and copy the text manually." });
@@ -132,6 +133,11 @@ export default function SendPage({ identityRequest }) {
             </span>
           </div>
           <div className="result-actions">
+            {isAndroidApp && <button type="button" className="secondary"
+              onClick={() => shareOnAndroid(result.url).catch(() =>
+                setStatus({ type: "error", message: "Couldn’t open the share menu. You can copy the link instead." }))}>
+              Share link
+            </button>}
             <a className="text-button" href={result.url} target="_blank" rel="noopener noreferrer">
               Open link <ArrowSquareOutIcon size={16} aria-hidden="true" />
             </a>

@@ -4,6 +4,7 @@ import SendPage from "./pages/SendPage";
 import ReceivePage from "./pages/ReceivePage";
 import QuickGuide, { hasSeenGuide, rememberGuide } from "./components/QuickGuide";
 import Wordmark from "./components/Wordmark";
+import { isAndroidApp, listenForAndroidLinks, openInBrowser } from "./android";
 
 const initialLink = window.location.hash.startsWith("#cv2=") || new URLSearchParams(window.location.search).has("share")
   ? window.location.href : "";
@@ -18,16 +19,23 @@ export default function App() {
   const receiving = tab === "receive";
 
   useEffect(() => {
-    function onLink() {
-      if (!window.location.hash.startsWith("#cv2=")) return;
-      const link = window.location.href;
-      window.history.replaceState(null, "", window.location.pathname);
+    function receiveLink(link) {
       setIncoming(previous => ({ link, index: previous.index + 1 }));
       setTab("receive");
       setGuideOpen(false);
     }
+    function onLink() {
+      if (!window.location.hash.startsWith("#cv2=")) return;
+      const link = window.location.href;
+      window.history.replaceState(null, "", window.location.pathname);
+      receiveLink(link);
+    }
+    const stopAndroid = listenForAndroidLinks(receiveLink);
     window.addEventListener("hashchange", onLink);
-    return () => window.removeEventListener("hashchange", onLink);
+    return () => {
+      stopAndroid?.();
+      window.removeEventListener("hashchange", onLink);
+    };
   }, []);
 
   function finishGuide() {
@@ -44,7 +52,12 @@ export default function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" onClick={isAndroidApp ? event => {
+      const link = event.target.closest('a[target="_blank"]');
+      if (!link) return;
+      event.preventDefault();
+      openInBrowser(link.href).catch(() => {});
+    } : undefined}>
       <a className="skip-content" href="#workspace">Skip to file sharing</a>
       <header className="topbar">
         <div className="topbar-inner">
@@ -86,7 +99,7 @@ export default function App() {
             <dl className="privacy-details">
               <div>
                 <dt>On your device</dt>
-                <dd>Your browser encrypts and decrypts files. Readable files and filenames stay on your device.</dd>
+                <dd>Linkloom encrypts and decrypts files on your device. Readable files and filenames stay there.</dd>
               </div>
               <div>
                 <dt>On the server</dt>
@@ -101,6 +114,7 @@ export default function App() {
         <div className="footer-brand">
           <Wordmark />
           <a href="https://github.com/Lxzeroo" target="_blank" rel="noopener noreferrer">Lxzeroo/Affan</a>
+          <a href="https://linkloom-share.pages.dev/privacy.html" target="_blank" rel="noopener noreferrer">Privacy</a>
         </div>
         <a href="https://github.com/Lxzeroo/cryptovault" target="_blank" rel="noopener noreferrer">Source on GitHub</a>
       </footer>
