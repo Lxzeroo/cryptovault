@@ -5,6 +5,9 @@ import android.content.ClipData;
 import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.Insets;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -20,6 +23,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 import android.widget.TextView;
 import androidx.webkit.JavaScriptReplyProxy;
 import androidx.webkit.WebViewAssetLoader;
@@ -40,6 +44,7 @@ public final class MainActivity extends Activity {
     private static final int SAVE_FILE = 2;
     private static final int MAX_CHUNK_TEXT = 350_000;
     private static final long MAX_SAVE_BYTES = 100_000_000;
+    private static final int PAGE_COLOR = 0xfff7f5ef;
 
     private final ExecutorService storage = Executors.newSingleThreadExecutor();
     private WebView webView;
@@ -57,30 +62,35 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        FrameLayout content = new FrameLayout(this);
+        content.setBackgroundColor(PAGE_COLOR);
+        getWindow().setBackgroundDrawable(new ColorDrawable(PAGE_COLOR));
+        getWindow().setStatusBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(Color.TRANSPARENT);
+        getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+            content.setOnApplyWindowInsetsListener((view, insets) -> {
+                Insets safe = insets.getInsets(WindowInsets.Type.systemBars()
+                        | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+                return WindowInsets.CONSUMED;
+            });
+        }
+        setContentView(content);
+        content.requestApplyInsets();
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             TextView message = new TextView(this);
             message.setText("Update Android System WebView or Chrome, then reopen Linkloom.");
             message.setGravity(android.view.Gravity.CENTER);
-            setContentView(message);
+            content.addView(message, new FrameLayout.LayoutParams(-1, -1));
             return;
         }
 
         webView = new WebView(this);
-        webView.setBackgroundColor(0xfff7f5ef);
-        webView.setOnApplyWindowInsetsListener((view, insets) -> {
-            if (Build.VERSION.SDK_INT >= 30) {
-                android.graphics.Insets safe = insets.getInsets(
-                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()
-                                | WindowInsets.Type.ime());
-                view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
-                return WindowInsets.CONSUMED;
-            }
-            return insets;
-        });
-        getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-        if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
-        setContentView(webView);
+        webView.setBackgroundColor(PAGE_COLOR);
+        content.addView(webView, new FrameLayout.LayoutParams(-1, -1));
 
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
