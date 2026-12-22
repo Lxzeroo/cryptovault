@@ -2,6 +2,8 @@
 
 [Open Linkloom](https://linkloom-share.pages.dev/)
 
+[Download Linkloom for Android](https://github.com/Lxzeroo/cryptovault/releases/latest)
+
 Linkloom is a browser-based file sharing project built with React, Web Crypto, FastAPI and SQLite. It demonstrates AES-256-GCM, RSA-OAEP and SHA-256 in a single transfer. The browser encrypts the file, filename and plaintext fingerprint before upload.
 
 The first visit to the homepage opens a three-step tutorial. Select **Skip tutorial** to start immediately, or open **Quick guide** from any screen to revisit it.
@@ -90,6 +92,36 @@ Dependabot checks npm and Python requirements weekly when enabled on the default
 The Linkloom frontend uses Cloudflare Pages Direct Upload. In the frontend directory, install dependencies with npm ci, build with npm run build, then deploy dist with npx wrangler pages deploy dist --project-name linkloom-share --branch main. The Vercel address remains available for links and recipient identities created there. Set VITE_SITE_URL to the assigned public HTTPS origin and VITE_API_URL to the Render API origin. The build uses the site origin for search metadata, robots.txt, and the sitemap. The Pages headers are in frontend/public/_headers.
 
 Add the exact new Pages origin to the Render API's ALLOWED_ORIGINS list while retaining origins still used by existing shares. Verify an upload and a download before switching public links. Recipient identities are tied to the original browser origin. To move an identity, export its encrypted backup from the old site and import it on the new site.
+
+## Android
+
+Linkloom for Android packages the React interface with Android's file picker, save dialog, clipboard and share sheet. Send a link from the app or choose Linkloom when sharing an existing link as text from another Android app. You can also paste the complete link on the Receive screen. To transfer a recipient identity from the website, import its encrypted backup in the app.
+
+### Build and test
+
+Use Node 22.12+, JDK 17 or newer, Gradle 8.13, Android SDK Platform 36 and Build Tools 35.0.0. The app supports Android 8 and later with an updated Android System WebView.
+
+```sh
+cd frontend
+npm ci
+VITE_API_URL=https://cryptovault-rrmp.onrender.com npm run build -- --mode android
+cd ..
+gradle -p android lintDebug assembleDebug bundleRelease
+```
+
+On PowerShell, set `$env:VITE_API_URL = 'https://cryptovault-rrmp.onrender.com'` before running the build command. The preview APK is at `android/app/build/outputs/apk/debug/app-debug.apk`. The [Android workflow](.github/workflows/android.yml) also offers the preview APK as a build artifact.
+
+Test on Android with an up-to-date WebView. Send a disposable file from the app and open it on the website, then send a passphrase-protected file from the website and share the link into the app using the Android share sheet. Confirm the app accepts the correct passphrase, saves through the system picker and produces identical bytes. Check a cancelled save and retry, a recipient identity import, an expired link, revocation and the one-time download option. Test a binary upload above 10 MiB and check file picker and keyboard behavior on a small screen.
+
+### GitHub Releases and Google Play
+
+The release package ID is `io.github.lxzeroo.linkloom`. Keep the same app signing key for the GitHub APK and Play-distributed APKs so Android can update a compatible install across channels. Supply your app signing key when setting up [Play App Signing](https://developer.android.com/studio/publish/app-signing#app-signing-google-play), and use a separate upload key for the Play bundle. Store both keys and their passwords securely.
+
+Set the GitHub Actions repository secrets `ANDROID_APP_KEYSTORE_BASE64`, `ANDROID_APP_STORE_PASSWORD`, `ANDROID_APP_KEY_ALIAS` and `ANDROID_APP_KEY_PASSWORD`. Add the matching four `ANDROID_UPLOAD_*` secrets for the Play upload key. Update both version fields in `android/app/build.gradle` for subsequent releases. Run the **Android** workflow on `main` with its release option enabled. It creates a draft GitHub release with the signed APK and checksum, and a separate signed AAB artifact for Play Console. Publish the GitHub release after testing the signed build.
+
+Open a [Play Console account](https://support.google.com/googleplay/android-developer/answer/6112435), configure Play App Signing, prepare screenshots and store text, and complete the content rating and [Data safety form](https://support.google.com/googleplay/android-developer/answer/10787469). Deploy and link the [privacy policy](https://linkloom-share.pages.dev/privacy.html). For eligible new personal accounts, run a [closed test](https://support.google.com/googleplay/android-developer/answer/14151465) with 12 testers opted in continuously for 14 days before requesting production access.
+
+Review Google Play’s [user-generated content policy](https://support.google.com/googleplay/android-developer/answer/9876937) for private file sharing, including applicable reporting and moderation requirements. For off-Play installs in regions where [Android developer verification](https://developer.android.com/developer-verification) applies, register the package and signing certificate in Play Console.
 
 ## License
 

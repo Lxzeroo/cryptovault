@@ -18,6 +18,10 @@ export default defineConfig(({ mode }) => {
   if (api.protocol !== "https:" && !(api.protocol === "http:" && ["localhost", "127.0.0.1"].includes(api.hostname))) {
     throw new Error("VITE_API_URL must use HTTPS outside local development.");
   }
+  if (mode === "android" && (site.origin !== defaultSite || !env.VITE_API_URL
+    || api.protocol !== "https:" || api.origin === site.origin)) {
+    throw new Error("Android builds require the Linkloom Pages origin and a separate HTTPS VITE_API_URL.");
+  }
   return {
     plugins: [react(), {
       name: "production-csp",
@@ -50,7 +54,7 @@ export default defineConfig(({ mode }) => {
         });
       },
     }],
-    build: { assetsInlineLimit: 0 },
+    build: { assetsInlineLimit: 0, ...(mode === "android" && { outDir: "dist-android", target: "chrome90" }) },
     server: { port: 5173 },
   };
 });

@@ -8,8 +8,16 @@ backend/.env
 # Frontend
 frontend/node_modules/
 frontend/dist/
+frontend/dist-android/
 frontend/.env
 frontend/.env.local
 
 # OS
 .DS_Store
+
+# Android
+android/.gradle/
+android/**/build/
+android/local.properties
+*.jks
+*.keystore

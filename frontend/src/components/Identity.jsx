@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CaretDownIcon } from "@phosphor-icons/react";
 import { identityInfo, saveIdentity, exportBackup, clearKeyPair } from "../crypto/keyStore";
+import { copyText } from "../android";
 
 export default function Identity({ openRequest }) {
   const [identity, setIdentity] = useState(identityInfo);
@@ -22,7 +23,7 @@ export default function Identity({ openRequest }) {
     setBusy(true);
     try {
       if (action === "export") {
-        await navigator.clipboard.writeText(exportBackup());
+        await copyText(exportBackup());
         setStatus("Encrypted backup copied. Keep your passphrase separately.");
         return;
       }

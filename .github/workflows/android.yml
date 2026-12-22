@@ -1,0 +1,140 @@
+name: Android
+
+on:
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'frontend/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Build signed artifacts and create a draft GitHub release
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  VITE_API_URL: https://cryptovault-rrmp.onrender.com
+  VITE_SITE_URL: https://linkloom-share.pages.dev
+
+jobs:
+  preview:
+    if: github.event_name == 'pull_request' || !inputs.release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Test and build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test
+          npm run build -- --mode android
+      - uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: 13114758
+          packages: 'platforms;android-36 build-tools;35.0.0'
+      - run: gradle -p android lintDebug assembleDebug bundleRelease
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Linkloom-preview
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'workflow_dispatch' && inputs.release && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Test and build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test
+          npm run build -- --mode android
+      - uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: 13114758
+          packages: 'platforms;android-36 build-tools;35.0.0'
+      - name: Sign GitHub APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_APP_KEYSTORE_BASE64 }}
+          LINKLOOM_STORE_PASSWORD: ${{ secrets.ANDROID_APP_STORE_PASSWORD }}
+          LINKLOOM_KEY_ALIAS: ${{ secrets.ANDROID_APP_KEY_ALIAS }}
+          LINKLOOM_KEY_PASSWORD: ${{ secrets.ANDROID_APP_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          : "${KEYSTORE_BASE64:?Configure the app-signing keystore}"
+          : "${LINKLOOM_STORE_PASSWORD:?Configure the app-signing keystore password}"
+          : "${LINKLOOM_KEY_ALIAS:?Configure the app-signing alias}"
+          : "${LINKLOOM_KEY_PASSWORD:?Configure the app-signing key password}"
+          umask 077
+          export LINKLOOM_KEYSTORE="$(mktemp)"
+          trap 'rm -f "$LINKLOOM_KEYSTORE"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$LINKLOOM_KEYSTORE"
+          gradle -p android --no-daemon assembleRelease
+          mkdir -p release-files
+          cp android/app/build/outputs/apk/release/app-release.apk release-files/Linkloom.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs release-files/Linkloom.apk
+      - name: Sign Google Play bundle
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+          LINKLOOM_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
+          LINKLOOM_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          LINKLOOM_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          : "${KEYSTORE_BASE64:?Configure the Play upload keystore}"
+          : "${LINKLOOM_STORE_PASSWORD:?Configure the Play upload keystore password}"
+          : "${LINKLOOM_KEY_ALIAS:?Configure the Play upload alias}"
+          : "${LINKLOOM_KEY_PASSWORD:?Configure the Play upload key password}"
+          umask 077
+          export LINKLOOM_KEYSTORE="$(mktemp)"
+          trap 'rm -f "$LINKLOOM_KEYSTORE"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$LINKLOOM_KEYSTORE"
+          gradle -p android --no-daemon bundleRelease
+          cp android/app/build/outputs/bundle/release/app-release.aab release-files/Linkloom.aab
+          jarsigner -verify release-files/Linkloom.aab
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Linkloom-Play-bundle
+          path: release-files/Linkloom.aab
+          if-no-files-found: error
+      - name: Draft GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          version="$(sed -n "s/^[[:space:]]*versionName '\([^']*\)'/\1/p" android/app/build.gradle)"
+          test -n "$version"
+          (cd release-files && sha256sum Linkloom.apk > SHA256SUMS)
+          gh release create "android-v$version" release-files/Linkloom.apk release-files/SHA256SUMS \
+            --target "$GITHUB_SHA" --title "Linkloom for Android $version" --draft --generate-notes
