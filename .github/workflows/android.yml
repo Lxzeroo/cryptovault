@@ -44,7 +44,10 @@ jobs:
           npm ci
           npm test
           npm run build -- --mode android
-      - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+      - uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: 13114758
+          packages: 'platforms;android-36 build-tools;35.0.0'
       - run: gradle -p android lintDebug assembleDebug bundleRelease
       - uses: actions/upload-artifact@v6
         with:
@@ -77,7 +80,10 @@ jobs:
           npm ci
           npm test
           npm run build -- --mode android
-      - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+      - uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: 13114758
+          packages: 'platforms;android-36 build-tools;35.0.0'
       - name: Sign GitHub APK
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_APP_KEYSTORE_BASE64 }}
