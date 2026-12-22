@@ -2,6 +2,8 @@
 
 [Open Linkloom](https://linkloom-share.pages.dev/)
 
+[Download Linkloom for Android](https://github.com/Lxzeroo/cryptovault/releases/latest)
+
 Linkloom is a browser-based file sharing project built with React, Web Crypto, FastAPI and SQLite. It demonstrates AES-256-GCM, RSA-OAEP and SHA-256 in a single transfer. The browser encrypts the file, filename and plaintext fingerprint before upload.
 
 The first visit to the homepage opens a three-step tutorial. Select **Skip tutorial** to start immediately, or open **Quick guide** from any screen to revisit it.

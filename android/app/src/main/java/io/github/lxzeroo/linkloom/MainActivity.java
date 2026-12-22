@@ -194,6 +194,18 @@ public final class MainActivity extends Activity {
                     startActivity(Intent.createChooser(share, "Share Linkloom link"));
                     respond(page, id, true);
                 }
+                case "report" -> {
+                    String shareId = request.getString("shareId");
+                    if (!shareId.matches("(?:[A-Za-z0-9_-]{16}|[A-Za-z0-9_-]{32})")) {
+                        throw new IllegalArgumentException();
+                    }
+                    String body = "Share ID: " + shareId
+                            + "\n\nDescribe the problem. Keep files, full links, and passphrases out of this message.\n";
+                    Uri mail = Uri.parse("mailto:affanimtiyaz2312@gmail.com?subject="
+                            + Uri.encode("Linkloom share report") + "&body=" + Uri.encode(body));
+                    startActivity(new Intent(Intent.ACTION_SENDTO, mail));
+                    respond(page, id, true);
+                }
                 case "open" -> {
                     Uri uri = Uri.parse(request.getString("url"));
                     String host = uri.getHost();

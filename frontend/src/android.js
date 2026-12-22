@@ -61,6 +61,18 @@ export function copyText(text) {
 
 export const shareOnAndroid = text => call("share", { text });
 export const openInBrowser = url => call("open", { url });
+export const reportAndroidShare = shareId => call("report", { shareId });
+
+export function getAndroidPreference(key) {
+  try { return localStorage.getItem(key) === "1"; } catch { return false; }
+}
+
+export function setAndroidPreference(key, enabled) {
+  try {
+    if (enabled) localStorage.setItem(key, "1");
+    else localStorage.removeItem(key);
+  } catch { /* Keep the current session usable if storage is unavailable. */ }
+}
 
 export async function saveOnAndroid({ bytes, name }) {
   const selected = await call("chooseSave", { name });

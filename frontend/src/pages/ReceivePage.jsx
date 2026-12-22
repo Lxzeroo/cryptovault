@@ -5,7 +5,7 @@ import PassphraseInput from "../components/PassphraseInput";
 import { localPrivateKey, identityInfo } from "../crypto/keyStore";
 import { parseShareUrl, unseal } from "../crypto/share";
 import { fetchEncryptedFile, confirmDownload } from "../api";
-import { isAndroidApp, saveOnAndroid } from "../android";
+import { getAndroidPreference, isAndroidApp, reportAndroidShare, saveOnAndroid, setAndroidPreference } from "../android";
 
 export default function ReceivePage({ initialLink, onManageIdentity }) {
   const [input, setInput] = useState(initialLink);
@@ -14,10 +14,14 @@ export default function ReceivePage({ initialLink, onManageIdentity }) {
   const [status, setStatus] = useState(null);
   const [savedFile, setSavedFile] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [blockChange, setBlockChange] = useState(null);
   let link;
   try { link = parseShareUrl(input); } catch { /* allow partial input */ }
   const addressed = link && !link.key && !link.box;
   const needsPassword = link?.box || (addressed && identityInfo().protected);
+  const blockKey = link && "linkloom-blocked-share-" + link.shareId;
+  const blocked = isAndroidApp && blockKey && (blockChange?.key === blockKey
+    ? blockChange.blocked : getAndroidPreference(blockKey));
 
   useEffect(() => {
     if (savedFile?.url) return () => URL.revokeObjectURL(savedFile.url);
@@ -44,7 +48,7 @@ export default function ReceivePage({ initialLink, onManageIdentity }) {
 
   async function download(event) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || blocked) return;
     setShowPassword(false);
     setBusy(true);
     try {
@@ -109,7 +113,8 @@ export default function ReceivePage({ initialLink, onManageIdentity }) {
             visible={showPassword} onVisibilityChange={setShowPassword}
             disabled={busy} onChange={e => setPassword(e.target.value)} />
         </div>}
-        <button className="primary action-button" type="submit" disabled={busy || !input.trim() || (Boolean(needsPassword) && !password)}>
+        <button className="primary action-button" type="submit"
+          disabled={busy || blocked || !input.trim() || (Boolean(needsPassword) && !password)}>
           {busy ? "Opening file…" : "Decrypt and download"} <DownloadSimpleIcon size={19} aria-hidden="true" />
         </button>
         {status && <p role="status" className={"notice " + status.type}>{status.message}</p>}
@@ -125,6 +130,27 @@ export default function ReceivePage({ initialLink, onManageIdentity }) {
         </div>)}
         {status?.hash && <SealBadge fingerprint={status.hash} />}
       </form>
+      {isAndroidApp && link && <details className="share-settings">
+        <summary>Report or block this share</summary>
+        <div className="settings-fields">
+          <p className="field-hint">Share ID {link.shareId}. A report includes this ID so support can locate the share.</p>
+          <div className="actions">
+            <button className="secondary" type="button" onClick={() => {
+              reportAndroidShare(link.shareId).catch(() => setStatus({
+                type: "info", message: "Email affanimtiyaz2312@gmail.com with the share ID and a description.",
+              }));
+            }}>Report share</button>
+            <button className="secondary" type="button" disabled={busy} onClick={() => {
+              setAndroidPreference(blockKey, !blocked);
+              setBlockChange({ key: blockKey, blocked: !blocked });
+              setSavedFile(null);
+              setPassword("");
+              setStatus(null);
+            }}>{blocked ? "Unblock on this device" : "Block on this device"}</button>
+          </div>
+        </div>
+      </details>}
+      {blocked && <p role="status" className="notice info">This share is blocked on this device.</p>}
       <p className="safety-note"><InfoIcon size={19} aria-hidden="true" /> Only download files you were expecting from someone you trust.</p>
     </section>
   );

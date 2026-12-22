@@ -9,7 +9,9 @@ import PassphraseInput from "../components/PassphraseInput";
 import SealBadge from "../components/SealBadge";
 import { seal, buildShareUrl, FILE_LIMIT_LABEL, MAX_FILE } from "../crypto/share";
 import { uploadEncryptedFile, revokeShare } from "../api";
-import { copyText, isAndroidApp, shareOnAndroid } from "../android";
+import { copyText, getAndroidPreference, isAndroidApp, setAndroidPreference, shareOnAndroid } from "../android";
+
+const TERMS_PREFERENCE = "linkloom-accepted-terms-1";
 
 const modes = [
   { id: "link", label: "Anyone with the link", Icon: LinkSimpleIcon },
@@ -33,10 +35,11 @@ export default function SendPage({ identityRequest }) {
   const [status, setStatus] = useState(null);
   const [senderStatus, setSenderStatus] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(() => !isAndroidApp || getAndroidPreference(TERMS_PREFERENCE));
   const resultHeading = useRef(null);
 
   const tooBig = file && file.size > MAX_FILE;
-  const ready = file && !tooBig &&
+  const ready = file && !tooBig && acceptedTerms &&
     (mode !== "protected" || phrase.trim().length >= 14) &&
     (mode !== "recipient" || recipient.trim());
 
@@ -207,6 +210,14 @@ export default function SendPage({ identityRequest }) {
               </div>
             </details>
 
+            {isAndroidApp && !acceptedTerms && <label className="checkbox-row">
+              <input type="checkbox" onChange={() => {
+                setAndroidPreference(TERMS_PREFERENCE, true);
+                setAcceptedTerms(true);
+              }} />
+              <span>I agree to the <a href="https://linkloom-share.pages.dev/terms.html" target="_blank"
+                rel="noopener noreferrer">Terms of Use</a>.</span>
+            </label>}
             <button className="primary action-button" type="submit" disabled={!ready || busy}>
               {busy ? "Creating link…" : "Create share link"} <ArrowRightIcon size={19} aria-hidden="true" />
             </button>
